@@ -40,6 +40,8 @@ class App:
         self.recursive = tk.BooleanVar(value=cfg.get("recursive", False))
         self.flat = tk.BooleanVar(value=cfg.get("flat", True))
         self.overwrite = tk.BooleanVar(value=False)
+        self.leave_out = tk.BooleanVar(value=cfg.get("leave_out", True))
+        self.dropped = {}
         self.status = tk.StringVar(value="Pick the folder with the .fuz files, then Scan.")
 
         pad = {"padx": 4, "pady": 3}
@@ -73,7 +75,11 @@ class App:
         ttk.Radiobutton(opts, text="WAV", value="wav", variable=self.fmt, command=self._rescan_targets).pack(side="left", **pad)
         ttk.Checkbutton(opts, text="Subfolders too", variable=self.recursive).pack(side="left", **pad)
         ttk.Checkbutton(opts, text="Convert again if already done", variable=self.overwrite).pack(side="left", **pad)
-        self.convert_button = ttk.Button(opts, text="Convert", command=self.convert)
+        ttk.Checkbutton(opts, text="Leave out repeated lines and <tag> lines", variable=self.leave_out,
+                        command=self._rescan_targets).pack(side="left", **pad)
+        self.convert_sel_button = ttk.Button(opts, text="Convert selected", command=lambda: self.convert(False))
+        self.convert_sel_button.pack(side="right", **pad)
+        self.convert_button = ttk.Button(opts, text="Convert all", command=lambda: self.convert(True))
         self.convert_button.pack(side="right", **pad)
         self.scan_button = ttk.Button(opts, text="Scan", command=self.scan)
         self.scan_button.pack(side="right", **pad)
@@ -127,7 +133,7 @@ class App:
             CONFIG.write_text(json.dumps({
                 "folder": self.folder.get(), "out_dir": self.out_dir.get(), "beside": self.beside.get(),
                 "data_dir": self.data_dir.get(), "texts": self.texts.get(), "fmt": self.fmt.get(),
-                "recursive": self.recursive.get(), "flat": self.flat.get()}, indent=1), encoding="utf-8")
+                "recursive": self.recursive.get(), "flat": self.flat.get(), "leave_out": self.leave_out.get()}, indent=1), encoding="utf-8")
         except OSError:
             pass
 
@@ -196,7 +202,8 @@ class App:
                 elif kind == "done":
                     self.busy = False
                     self.scan_button.configure(state="normal")
-                    self.convert_button.configure(text="Convert", command=self.convert, state="normal")
+                    self.convert_button.configure(text="Convert all", command=lambda: self.convert(True), state="normal")
+                    self.convert_sel_button.configure(state="normal")
                     self.status.set(payload)
                 elif kind == "error":
                     messagebox.showerror("FUZ converter", payload)
@@ -208,6 +215,7 @@ class App:
         self.busy = True
         self.stop.clear()
         self.scan_button.configure(state="disabled")
+        self.convert_sel_button.configure(state="disabled")
         if label == "convert":
             self.convert_button.configure(text="Stop", command=self._request_stop)
         else:
@@ -235,6 +243,7 @@ class App:
         self._save_config()
         fmt, recursive, out = self.fmt.get(), self.recursive.get(), self._target_dir()
         flat = bool(out) and self.flat.get()
+        leave_out = self.leave_out.get()
         data, texts = self.data_dir.get().strip() or None, self.texts.get().strip() or None
         if data and not Path(data).is_dir():
             messagebox.showwarning("FUZ converter", f"The game Data folder was not found:\n{data}")
@@ -252,6 +261,10 @@ class App:
                 return f"No .fuz files in {folder}" + ("" if recursive else " (tick Subfolders too?)")
             self.events.put(("status", f"{len(clips)} files. Finding the words..."))
             dialogue = fuzcore.fill_texts(clips, data, texts, log=lambda m: self.events.put(("status", m)))
+            found = len(clips)
+            self.dropped = {}
+            if leave_out:
+                clips, self.dropped = fuzcore.leave_out(clips)
             done = [c for c in clips if c.out.is_file()]
             for c in done:
                 c.status = "done before"
@@ -263,7 +276,9 @@ class App:
             self.clips = clips
             self.events.put(("rows", None))
             with_text = sum(1 for c in clips if c.text)
-            msg = f"{len(clips)} files, {with_text} with words."
+            msg = f"{len(clips)} files listed, {with_text} with words."
+            if self.dropped:
+                msg += f" Left out {found - len(clips)} of {found}: " + ", ".join(f"{n} {why}" for why, n in self.dropped.items()) + "."
             if dialogue and dialogue.failed:
                 msg += " Not read: " + "; ".join(f"{p} ({why})" for p, why in dialogue.failed.items() if p in fuzcore.VANILLA or why != "not in the Data folder")
             if with_text < len(clips) and not data and not texts:
@@ -272,7 +287,7 @@ class App:
 
         self._start(work, "scan")
 
-    def convert(self):
+    def convert(self, everything=True):
         if self.busy:
             return
         if not self.tool["ffmpeg"]:
@@ -281,7 +296,13 @@ class App:
         if not self.clips:
             self.scan()
             return
-        chosen = self._selected() or self.clips
+        if everything:
+            chosen = self.clips
+        else:
+            chosen = self._selected()
+            if not chosen:
+                self.status.set("Select the lines to convert first (Ctrl or Shift + click), or use Convert all.")
+                return
         fmt, overwrite = self.fmt.get(), self.overwrite.get()
         self.progress.configure(maximum=len(chosen), value=0)
 

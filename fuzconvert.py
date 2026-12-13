@@ -22,6 +22,9 @@ With no arguments the window opens. From a terminal:
                 "plugin | form id | text" lines, as in Dragonborn ReVoiced's
                 dialogue_ref.txt
   --jobs N      conversions at once (default: number of CPUs)
+  --keep-all    also convert lines left out by default: words that repeat
+                another line's, and lines with a <tag> such as <Alias=Player>
+                or only a stage direction
 
 The words go into metadata.csv beside the outputs ("file name|text"), which is
 what voicetrain's prepare.py reads.
@@ -71,6 +74,7 @@ def main(argv):
     ap.add_argument("--data")
     ap.add_argument("--texts")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
+    ap.add_argument("--keep-all", action="store_true")
     a = ap.parse_args(argv)
 
     tool = fuzcore.tools()
@@ -84,6 +88,10 @@ def main(argv):
         sys.exit(f"no .fuz or .xwm files in {a.folder}" + ("" if a.recursive else " (try --recursive)"))
     print(f"{len(clips)} files")
     fuzcore.fill_texts(clips, a.data, a.texts)
+    if not a.keep_all:
+        clips, dropped = fuzcore.leave_out(clips)
+        if dropped:
+            print(f"left out: {dropped} (--keep-all converts them too); {len(clips)} to convert")
 
     done = [0]
 

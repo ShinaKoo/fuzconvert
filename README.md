@@ -41,7 +41,8 @@ python3 fuzconvert.py
 3. **Words list** (optional): your own list instead.
 4. **Scan** fills the list. Double-click (or Space) plays a line; Enter edits
    its words.
-5. **Convert** converts everything, or only the selected lines. The output goes
+5. **Convert all** converts every listed line; **Convert selected** only the
+   lines selected (Ctrl or Shift + click). The output goes
    beside each `.fuz` unless an output folder is set. Red lines failed; brown
    ones are shorter than 1.5 s or longer than 12 s, which voicetrain leaves out.
 
@@ -67,10 +68,19 @@ python3 fuzconvert.py "Sound/DBReV/DbRev Elowen" --recursive --out ~/clips/Elowe
 ```
 
 The words are written as they are spoken: stage directions in `(...)`,
-`[...]` and `*...*` are left out. A line with a tag the game fills in at run
-time (`<Alias=Player>`) is converted but gets no words, because the recording
-says something the text does not; voicetrain skips clips without words. The
-*Words from* column says why a line has none.
+`[...]` and `*...*` are left out.
+
+With *Leave out repeated lines and <tag> lines* ticked (the default; `--keep-all`
+turns it off in a terminal), these lines are neither listed nor converted:
+
+- a line whose words repeat another's (case, spacing, quotes and end
+  punctuation aside); the first one, in folder and file order, is kept
+- a line with a tag the game fills in at run time (`<Alias=Player>`): the
+  recording says words the text does not
+- a line that is only a stage direction (`*kiss Astrid*`)
+
+The status line says how many were left out and why. Lines for which no words
+were found at all stay listed, so their words can be typed in.
 
 ## From a terminal
 
