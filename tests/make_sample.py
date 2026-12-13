@@ -128,6 +128,18 @@ def main(out):
         seconds = [3.2, 2.5, 0.6, 4.0][i]
         (folder / f"{name}.fuz").write_bytes(fuz(xwma(seconds, 220 + 60 * i)))
         expected.append(f"{name}\t{seconds}\t{text}")
+    # a Dragonborn ReVoiced pack: <pack>/<plugin>/dbrev_line_<form id>.fuz, and its dialogue_ref.txt
+    dbrev = out / "DBReV" / "DbRev Test"
+    ref = [("Skyrim.esm", 0x000AC985, '"A mace." It\'s rusted. (Persuade)', '"A mace." It\'s rusted.'),
+           ("3DNPC.esp", 0x0024D48C, '"<Alias=Player> and the Amazing Argonians" has a nice ring to it.', ""),
+           ("3DNPC.esp", 0x000884AD, '*Lie* "Aav Dilon!" is a phrase often repeated by Draugr.', '"Aav Dilon!" is a phrase often repeated by Draugr.'),
+           ("3DNPC Text Fixes.esp", 0x000884AD, '"Aav Dilon!" is a phrase often repeated.', '"Aav Dilon!" is a phrase often repeated.')]
+    for i, (p, form, _raw, _said) in enumerate(ref):
+        folder = dbrev / p.lower()
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"dbrev_line_{form:08x}.fuz").write_bytes(fuz(xwma(2.0, 400 + 50 * i)))
+    (out / "dialogue_ref.txt").write_text("".join(f"{p} | {form:08X} | {raw}\n" for p, form, raw, _s in ref), encoding="utf-8")
+    (out / "dbrev_expected.tsv").write_text("".join(f"{p.lower()}|{form:08x}\t{s}\n" for p, form, _r, s in ref), encoding="utf-8")
     # one broken file, to see it reported rather than stop the run
     (data / "Sound" / "Voice" / "Skyrim.esm" / "MaleNord" / "Broken_File_000A1B2E_1.fuz").write_bytes(b"FUZE" + bytes(20))
     (out / "expected.tsv").write_text("\n".join(expected) + "\n", encoding="utf-8")

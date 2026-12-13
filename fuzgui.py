@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import threading
 import tkinter as tk
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -37,6 +38,7 @@ class App:
         self.texts = tk.StringVar(value=cfg.get("texts", ""))
         self.fmt = tk.StringVar(value=cfg.get("fmt", "flac"))
         self.recursive = tk.BooleanVar(value=cfg.get("recursive", False))
+        self.flat = tk.BooleanVar(value=cfg.get("flat", True))
         self.overwrite = tk.BooleanVar(value=False)
         self.status = tk.StringVar(value="Pick the folder with the .fuz files, then Scan.")
 
@@ -53,13 +55,17 @@ class App:
 
         row(0, ".fuz folder", self.folder, lambda: self._pick_dir(self.folder), "")
         row(1, "Game Data folder", self.data_dir, lambda: self._pick_dir(self.data_dir), "optional: reads the words from the plugins")
-        row(2, "Words list", self.texts, self._pick_texts, "optional: name|text lines")
+        row(2, "Words list", self.texts, self._pick_texts, "optional: e.g. DBReV dialogue_ref.txt")
         ttk.Label(top, text="Output folder").grid(row=3, column=0, sticky="w", **pad)
         self.out_entry = ttk.Entry(top, textvariable=self.out_dir)
         self.out_entry.grid(row=3, column=1, sticky="ew", **pad)
         self.out_button = ttk.Button(top, text="Browse...", command=lambda: self._pick_dir(self.out_dir))
         self.out_button.grid(row=3, column=2, **pad)
-        ttk.Checkbutton(top, text="beside the .fuz files", variable=self.beside, command=self._sync_out).grid(row=3, column=3, sticky="w", **pad)
+        out_opts = ttk.Frame(top)
+        out_opts.grid(row=3, column=3, sticky="w")
+        ttk.Checkbutton(out_opts, text="beside the .fuz files", variable=self.beside, command=self._sync_out).pack(side="left", **pad)
+        self.flat_check = ttk.Checkbutton(out_opts, text="all in one folder (for training)", variable=self.flat)
+        self.flat_check.pack(side="left", **pad)
 
         opts = ttk.Frame(root, padding=(6, 0))
         opts.pack(fill="x")
@@ -121,7 +127,7 @@ class App:
             CONFIG.write_text(json.dumps({
                 "folder": self.folder.get(), "out_dir": self.out_dir.get(), "beside": self.beside.get(),
                 "data_dir": self.data_dir.get(), "texts": self.texts.get(), "fmt": self.fmt.get(),
-                "recursive": self.recursive.get()}, indent=1), encoding="utf-8")
+                "recursive": self.recursive.get(), "flat": self.flat.get()}, indent=1), encoding="utf-8")
         except OSError:
             pass
 
@@ -145,6 +151,7 @@ class App:
         state = "disabled" if self.beside.get() else "normal"
         self.out_entry.configure(state=state)
         self.out_button.configure(state=state)
+        self.flat_check.configure(state=state)
 
     def _target_dir(self):
         return None if self.beside.get() or not self.out_dir.get().strip() else self.out_dir.get().strip()
@@ -227,6 +234,7 @@ class App:
             return
         self._save_config()
         fmt, recursive, out = self.fmt.get(), self.recursive.get(), self._target_dir()
+        flat = bool(out) and self.flat.get()
         data, texts = self.data_dir.get().strip() or None, self.texts.get().strip() or None
         if data and not Path(data).is_dir():
             messagebox.showwarning("FUZ converter", f"The game Data folder was not found:\n{data}")
@@ -237,18 +245,21 @@ class App:
 
         def work():
             self.events.put(("status", "Looking for .fuz files..."))
-            clips = fuzcore.find_clips(folder, recursive, fmt, out)
+            clips = fuzcore.find_clips(folder, recursive, fmt, out, flat)
             if not clips:
                 self.clips = []
                 self.events.put(("rows", None))
                 return f"No .fuz files in {folder}" + ("" if recursive else " (tick Subfolders too?)")
             self.events.put(("status", f"{len(clips)} files. Finding the words..."))
             dialogue = fuzcore.fill_texts(clips, data, texts, log=lambda m: self.events.put(("status", m)))
-            for c in clips:
-                if c.out.is_file():
-                    c.status = "done before"
-                    if self.tool["ffprobe"]:
-                        c.seconds = fuzcore.duration(c.out, self.tool["ffprobe"])
+            done = [c for c in clips if c.out.is_file()]
+            for c in done:
+                c.status = "done before"
+            if done and self.tool["ffprobe"]:
+                self.events.put(("status", f"Measuring {len(done)} files converted before..."))
+                with ThreadPoolExecutor(os.cpu_count() or 4) as pool:
+                    for c, s in zip(done, pool.map(lambda c: fuzcore.duration(c.out, self.tool["ffprobe"]), done)):
+                        c.seconds = s
             self.clips = clips
             self.events.put(("rows", None))
             with_text = sum(1 for c in clips if c.text)
@@ -339,8 +350,12 @@ class App:
         win.title(c.src.name)
         win.transient(self.root)
         ttk.Label(win, text="The exact words spoken in this clip:", padding=6).pack(anchor="w")
+        raw = c.extra.get("raw", "")
+        if raw and raw != c.text:
+            ttk.Label(win, text=f"The line as written: {raw}", padding=(6, 0), wraplength=600,
+                      foreground="#666").pack(anchor="w")
         box = tk.Text(win, width=80, height=4, wrap="word")
-        box.insert("1.0", c.text)
+        box.insert("1.0", c.text or c.extra.get("raw", ""))
         box.pack(fill="both", expand=True, padx=6)
         box.focus_set()
 

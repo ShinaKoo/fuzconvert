@@ -92,5 +92,24 @@ class FuzConvert(unittest.TestCase):
         self.assertEqual(len(words), 2)
 
 
+    def test_dbrev_pack_with_dialogue_ref(self):
+        out = self.root / "dbrev"
+        r = self.run_tool(self.root / "s" / "DBReV" / "DbRev Test", "--recursive", "--out", out, "--flat",
+                          "--texts", self.root / "s" / "dialogue_ref.txt")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("has a <tag>", r.stdout)
+        words = self.meta(out)
+        self.assertEqual(sorted(p.name for p in out.glob("*.flac")), [
+            "3dnpc-esp_dbrev_line_000884ad.flac", "3dnpc-esp_dbrev_line_0024d48c.flac",
+            "3dnpc_text_fixes-esp_dbrev_line_000884ad.flac", "skyrim-esm_dbrev_line_000ac985.flac"])
+        for line in (self.root / "s" / "dbrev_expected.tsv").read_text(encoding="utf-8").splitlines():
+            key, said = line.split("\t")
+            plugin, form = key.split("|")
+            name = f"{plugin.replace('.', '-').replace(' ', '_')}_dbrev_line_{form}"
+            if said:
+                self.assertEqual(words[name], said)
+            else:
+                self.assertNotIn(name, words)   # the <Alias> line has no usable words
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

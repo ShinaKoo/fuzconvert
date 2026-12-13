@@ -27,8 +27,11 @@ METADATA = "metadata.csv"
 # voicetrain keeps clips of 1.5 to 12 seconds
 MIN_SECONDS, MAX_SECONDS = 1.5, 12.0
 VANILLA = ["skyrim.esm", "update.esm", "dawnguard.esm", "hearthfires.esm", "dragonborn.esm"]
-# <quest>_<topic>_<INFO form id>_<response number>.fuz
-VOICE_NAME = re.compile(r"_([0-9A-Fa-f]{8})_(\d+)$")
+# NPC voice files: <quest>_<topic>_<INFO form id>_<response number>.fuz
+# Dragonborn ReVoiced (player lines): <plugin>/dbrev_line_<form id>.fuz
+VOICE_NAME = re.compile(r"_([0-9A-Fa-f]{8})(?:_(\d+))?$")
+# "plugin | form id | text", as in a Dragonborn ReVoiced dialogue_ref.txt
+PLUGIN_LIST_LINE = re.compile(r"^\s*(.+?\.es[mpl])\s*\|\s*([0-9A-Fa-f]{8})\s*\|(.*)$", re.IGNORECASE)
 
 
 # ------------------------------------------------------------------ the audio
@@ -132,11 +135,12 @@ class Clip:
 
 
 def voice_info(path):
-    """(plugin, INFO form id, response number) from a voice file's name and folder.
+    """(plugin, form id, response number) from a voice file's name and folder.
 
     Base game voice files live in Sound/Voice/<plugin>/<voice type>/ and are
-    named <quest>_<topic>_<form id>_<response>.fuz. plugin is None when the
-    folder does not say.
+    named <quest>_<topic>_<form id>_<response>.fuz. Dragonborn ReVoiced packs
+    are Sound/DBReV/<pack>/<plugin>/dbrev_line_<form id>.fuz, with no response
+    number (None). plugin is None when the folders do not say.
     """
     m = VOICE_NAME.search(Path(path).stem)
     if not m:
@@ -146,17 +150,30 @@ def voice_info(path):
         if part.lower().endswith((".esm", ".esp", ".esl")):
             plugin = part.lower()
             break
-    return plugin, int(m.group(1), 16), int(m.group(2))
+    return plugin, int(m.group(1), 16), (int(m.group(2)) if m.group(2) else None)
 
 
-def find_clips(folder, recursive=False, fmt="flac", out_dir=None):
+def flat_name(rel):
+    """One file name for a file in a subfolder: the folders, then the name,
+    joined by "_" (3dnpc.esp/dbrev_line_000884ad -> 3dnpc-esp_dbrev_line_000884ad)."""
+    parts = [x.replace(".", "-").replace(" ", "_") for x in rel.parts[:-1]] + [rel.stem]
+    return "_".join(parts)
+
+
+def find_clips(folder, recursive=False, fmt="flac", out_dir=None, flat=False):
+    """The .fuz/.xwm files in folder. Output: beside each file, or under
+    out_dir in the same subfolders, or (flat) all in out_dir with the
+    subfolders in the name, which is what voicetrain wants: one folder."""
     folder = Path(folder)
     pattern = folder.rglob("*") if recursive else folder.glob("*")
     clips = []
     for p in sorted(pattern):
         if p.is_file() and p.suffix.lower() in AUDIO_IN:
-            if out_dir:
-                out = Path(out_dir) / p.relative_to(folder).with_suffix("." + fmt)
+            rel = p.relative_to(folder)
+            if out_dir and flat:
+                out = Path(out_dir) / (flat_name(rel) + "." + fmt)
+            elif out_dir:
+                out = Path(out_dir) / rel.with_suffix("." + fmt)
             else:
                 out = p.with_suffix("." + fmt)
             clips.append(Clip(p, out, info=voice_info(p)))
@@ -175,13 +192,41 @@ def one_line(text):
     return " ".join(text.replace("|", " ").split())
 
 
+def spoken(text):
+    """The words of a game line as they are said: stage directions in
+    (parentheses), [brackets] and *asterisks* are left out, and quotes around
+    the whole line. Returns (words, why not) with words "" when the line cannot
+    be used: a <tag> the game fills in at run time (<Alias=Player>) means the
+    recording holds words the text does not."""
+    if re.search(r"<[^<>]+>", text):
+        return "", "has a <tag>"
+    t = re.sub(r"\([^()]*\)|\[[^\[\]]*\]|\*[^*]*\*", " ", text)
+    t = t.replace("\u2026", "...").strip()
+    if len(t) >= 2 and t[0] in "\"\u201c" and t[-1] in "\"\u201d" and t.count('"') <= 2:
+        t = t[1:-1]
+    t = one_line(t)
+    if sum(ch.isalpha() for ch in t) < 2:
+        return "", "only a direction"
+    return t, ""
+
+
 def read_mapping(path):
     """Words from a list the user has: lines of "name|text", "name<TAB>text" or
     CSV "name,text". name is a file name (with or without extension) or an
-    INFO form id (8 hex digits, optionally with _<response>)."""
+    INFO form id (8 hex digits, optionally with _<response>).
+
+    Also "plugin | form id | text" lines (a Dragonborn ReVoiced
+    dialogue_ref.txt), keyed "plugin|local form id". The text is kept as
+    written; spoken() cleans it."""
     table = {}
     text = read_text_file(path)
     for raw in text.splitlines():
+        m = PLUGIN_LIST_LINE.match(raw)
+        if m:
+            words = " ".join(m.group(3).split())
+            if words:
+                table[f"{m.group(1).strip().lower()}|{int(m.group(2), 16) & 0xFFFFFF:06x}"] = words
+            continue
         for sep in ("|", "\t"):
             if sep in raw:
                 name, words = raw.split(sep, 1)
@@ -205,8 +250,13 @@ def text_from_mapping(clip, table):
     if stem in table:
         return table[stem]
     if clip.info:
-        _plugin, form, resp = clip.info
-        for k in (f"{form:08x}_{resp}", f"{form & 0xFFFFFF:06x}_{resp}", f"{form:08x}", f"{form & 0xFFFFFF:06x}"):
+        plugin, form, resp = clip.info
+        keys = [f"{form:08x}", f"{form & 0xFFFFFF:06x}"]
+        if resp is not None:
+            keys = [f"{form:08x}_{resp}", f"{form & 0xFFFFFF:06x}_{resp}"] + keys
+        if plugin:
+            keys.insert(0, f"{plugin}|{form & 0xFFFFFF:06x}")
+        for k in keys:
             if k in table:
                 return table[k]
     return None
@@ -520,11 +570,15 @@ def fill_texts(clips, data_dir=None, mapping=None, search=None, log=print):
         if table:
             words = text_from_mapping(c, table)
             if words:
-                c.text, c.text_from = words, "list"
+                c.extra["raw"] = words
+                c.text, why = spoken(words)
+                c.text_from = "list" if c.text else f"list: {why}"
                 continue
-        if dialogue and c.info:
+        if dialogue and c.info and c.info[2] is not None:
             plugin, form, resp = c.info
             words = dialogue.lookup(plugin, form, resp, search=search or VANILLA)
             if words:
-                c.text, c.text_from = one_line(words), plugin or "plugins"
+                c.extra["raw"] = words
+                c.text, why = spoken(words)
+                c.text_from = (plugin or "plugins") + (f": {why}" if why else "")
     return dialogue

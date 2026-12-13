@@ -4,18 +4,23 @@ for voicetrain.
 
 With no arguments the window opens. From a terminal:
 
-  fuzconvert.py <folder> [--wav] [--out DIR] [--recursive] [--overwrite]
+  fuzconvert.py <folder> [--wav] [--out DIR [--flat]] [--recursive] [--overwrite]
                 [--data GAME_DATA] [--texts LIST] [--jobs N]
 
   <folder>      the .fuz files (Sound/Voice/<plugin>/<voice type>/ or a copy of it)
   --wav         16-bit WAV instead of FLAC
   --out DIR     write there (same subfolders) instead of beside each .fuz
+  --flat        with --out: everything in that one folder, the subfolders put
+                in the file name (3dnpc-esp_dbrev_line_000884ad.flac), with one
+                metadata.csv: the clips folder voicetrain wants
   --recursive   take the subfolders too
   --overwrite   convert again when the output is already there
   --data DIR    the game's Data folder: the words of each line are read from
                 its plugins and string tables
   --texts LIST  your own list of words: "name|text" lines (or tab or CSV),
-                name being the file name or the line's form id
+                name being the file name or the line's form id; or
+                "plugin | form id | text" lines, as in Dragonborn ReVoiced's
+                dialogue_ref.txt
   --jobs N      conversions at once (default: number of CPUs)
 
 The words go into metadata.csv beside the outputs ("file name|text"), which is
@@ -60,6 +65,7 @@ def main(argv):
     ap.add_argument("folder")
     ap.add_argument("--wav", action="store_true")
     ap.add_argument("--out")
+    ap.add_argument("--flat", action="store_true")
     ap.add_argument("--recursive", action="store_true")
     ap.add_argument("--overwrite", action="store_true")
     ap.add_argument("--data")
@@ -71,7 +77,9 @@ def main(argv):
     if not tool["ffmpeg"]:
         sys.exit("ffmpeg is not installed (sudo apt install ffmpeg)")
     fmt = "wav" if a.wav else "flac"
-    clips = fuzcore.find_clips(a.folder, a.recursive, fmt, a.out)
+    if a.flat and not a.out:
+        sys.exit("--flat needs --out")
+    clips = fuzcore.find_clips(a.folder, a.recursive, fmt, a.out, a.flat)
     if not clips:
         sys.exit(f"no .fuz or .xwm files in {a.folder}" + ("" if a.recursive else " (try --recursive)"))
     print(f"{len(clips)} files")
@@ -96,7 +104,12 @@ def main(argv):
     with_text = sum(1 for c in clips if c.text)
     in_range = sum(1 for c in clips if c.seconds and fuzcore.MIN_SECONDS <= c.seconds <= fuzcore.MAX_SECONDS)
     print(f"done: {counts}")
-    print(f"with words: {with_text} of {len(clips)}; {in_range} are {fuzcore.MIN_SECONDS:g} to {fuzcore.MAX_SECONDS:g} s long (what voicetrain keeps)")
+    why = {}
+    for c in clips:
+        if not c.text:
+            k = c.text_from.split(": ", 1)[1] if ": " in c.text_from else "no words found"
+            why[k] = why.get(k, 0) + 1
+    print(f"with words: {with_text} of {len(clips)}{' (without: ' + str(why) + ')' if why else ''}; {in_range} are {fuzcore.MIN_SECONDS:g} to {fuzcore.MAX_SECONDS:g} s long (what voicetrain keeps)")
     for m in written:
         print(f"wrote {m}")
     return 0 if not any(c.status.startswith("failed") for c in clips) else 1

@@ -43,10 +43,35 @@ python3 fuzconvert.py
 
 Settings are kept in `~/.config/fuzconvert.json`.
 
+## A Dragonborn ReVoiced pack
+
+A DBReV pack holds `Sound/DBReV/<pack>/<plugin>/dbrev_line_<form id>.fuz` and
+comes with `dialogue_ref.txt`, one line per file: `plugin | form id | text`.
+
+1. **.fuz folder**: the pack folder, e.g. `Sound/DBReV/DbRev Elowen`, with
+   *Subfolders too* ticked.
+2. **Words list**: its `dialogue_ref.txt`.
+3. **Output folder**: an empty folder, with *all in one folder (for training)*
+   ticked. Every clip lands there, named after its plugin and form id
+   (`3dnpc-esp_dbrev_line_000884ad.flac`), with one `metadata.csv` for all.
+
+Terminal equivalent:
+
+```
+python3 fuzconvert.py "Sound/DBReV/DbRev Elowen" --recursive --out ~/clips/Elowen --flat \
+    --texts "Sound/DBReV/DbRev Elowen/dialogue_ref.txt"
+```
+
+The words are written as they are spoken: stage directions in `(...)`,
+`[...]` and `*...*` are left out. A line with a tag the game fills in at run
+time (`<Alias=Player>`) is converted but gets no words, because the recording
+says something the text does not; voicetrain skips clips without words. The
+*Words from* column says why a line has none.
+
 ## From a terminal
 
 ```
-python3 fuzconvert.py <folder> [--wav] [--out DIR] [--recursive] [--overwrite]
+python3 fuzconvert.py <folder> [--wav] [--out DIR [--flat]] [--recursive] [--overwrite]
                       [--data GAME_DATA] [--texts LIST] [--jobs N]
 ```
 
@@ -60,7 +85,8 @@ For each file, the first of these that has them:
 2. a `metadata.csv` already beside the output (so edits are kept)
 3. the words list: one line per clip, `name|text` (or tab- or comma-separated),
    where `name` is the file name or the line's form id (`000A1B2C_1` or
-   `000A1B2C`)
+   `000A1B2C`); or `plugin | form id | text` (DBReV's `dialogue_ref.txt`),
+   matched to the plugin folder and form id of each file
 4. the game Data folder. A voice file is named
    `<quest>_<topic>_<form id>_<response>.fuz` and lives in
    `Sound/Voice/<plugin>/<voice type>/`; the dialogue response with that form id
