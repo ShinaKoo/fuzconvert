@@ -50,12 +50,16 @@ Settings are kept in `~/.config/fuzconvert.json`.
 
 ## A Dragonborn ReVoiced pack
 
-A DBReV pack holds `Sound/DBReV/<pack>/<plugin>/dbrev_line_<form id>.fuz` and
-comes with `dialogue_ref.txt`, one line per file: `plugin | form id | text`.
+A DBReV pack usually holds `Sound/DBReV/<pack>/<plugin>/dbrev_line_<form id>.fuz`
+and comes with `dialogue_ref.txt`, one line per file: `plugin | form id | text`.
+Folder names, file names and where `dialogue_ref.txt` sits may differ from one
+voice pack to another; the paths below are an example. What fuzconvert needs is
+the plugin as a folder name above each file and the form id at the end of the
+file name.
 
-1. **.fuz folder**: the pack folder, e.g. `Sound/DBReV/DbRev Elowen`, with
+1. **.fuz folder**: the pack's folder, e.g. `Sound/DBReV/<pack>`, with
    *Subfolders too* ticked.
-2. **Words list**: its `dialogue_ref.txt`.
+2. **Words list**: the pack's `dialogue_ref.txt`.
 3. **Output folder**: an empty folder, with *all in one folder (for training)*
    ticked. Every clip lands there, named after its plugin and form id
    (`3dnpc-esp_dbrev_line_000884ad.flac`), with one `metadata.csv` for all.
@@ -63,8 +67,8 @@ comes with `dialogue_ref.txt`, one line per file: `plugin | form id | text`.
 Terminal equivalent:
 
 ```
-python3 fuzconvert.py "Sound/DBReV/DbRev Elowen" --recursive --out ~/clips/Elowen --flat \
-    --texts "Sound/DBReV/DbRev Elowen/dialogue_ref.txt"
+python3 fuzconvert.py "Sound/DBReV/<pack>" --recursive --out ~/clips/<pack> --flat \
+    --texts "<path to the pack's>/dialogue_ref.txt"
 ```
 
 The words are written as they are spoken: stage directions in `(...)`,
