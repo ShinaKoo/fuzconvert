@@ -97,10 +97,12 @@ class FuzConvert(unittest.TestCase):
         r = self.run_tool(self.root / "s" / "DBReV" / "DbRev Test", "--recursive", "--out", out, "--flat",
                           "--texts", self.root / "s" / "dialogue_ref.txt")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("has a <tag>", r.stdout)
+        self.assertIn("'has a <tag>': 1", r.stdout)
+        self.assertIn("'repeats another line': 1", r.stdout)
         words = self.meta(out)
+        # the <Alias> line and the repeat are left out: not converted, not listed
         self.assertEqual(sorted(p.name for p in out.glob("*.flac")), [
-            "3dnpc-esp_dbrev_line_000884ad.flac", "3dnpc-esp_dbrev_line_0024d48c.flac",
+            "3dnpc-esp_dbrev_line_000884ad.flac",
             "3dnpc_text_fixes-esp_dbrev_line_000884ad.flac", "skyrim-esm_dbrev_line_000ac985.flac"])
         for line in (self.root / "s" / "dbrev_expected.tsv").read_text(encoding="utf-8").splitlines():
             key, said = line.split("\t")
@@ -109,7 +111,12 @@ class FuzConvert(unittest.TestCase):
             if said:
                 self.assertEqual(words[name], said)
             else:
-                self.assertNotIn(name, words)   # the <Alias> line has no usable words
+                self.assertNotIn(name, words)
+        # --keep-all converts them too, still without words for the <Alias> line
+        r = self.run_tool(self.root / "s" / "DBReV" / "DbRev Test", "--recursive", "--out", out, "--flat",
+                          "--texts", self.root / "s" / "dialogue_ref.txt", "--keep-all")
+        self.assertEqual(len(list(out.glob("*.flac"))), 5, r.stdout)
+        self.assertNotIn("3dnpc-esp_dbrev_line_0024d48c", self.meta(out))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

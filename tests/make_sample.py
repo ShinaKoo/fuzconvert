@@ -133,7 +133,9 @@ def main(out):
     ref = [("Skyrim.esm", 0x000AC985, '"A mace." It\'s rusted. (Persuade)', '"A mace." It\'s rusted.'),
            ("3DNPC.esp", 0x0024D48C, '"<Alias=Player> and the Amazing Argonians" has a nice ring to it.', ""),
            ("3DNPC.esp", 0x000884AD, '*Lie* "Aav Dilon!" is a phrase often repeated by Draugr.', '"Aav Dilon!" is a phrase often repeated by Draugr.'),
-           ("3DNPC Text Fixes.esp", 0x000884AD, '"Aav Dilon!" is a phrase often repeated.', '"Aav Dilon!" is a phrase often repeated.')]
+           ("3DNPC Text Fixes.esp", 0x000884AD, '"Aav Dilon!" is a phrase often repeated.', '"Aav Dilon!" is a phrase often repeated.'),
+           # the same words as the Skyrim.esm line: left out as a repeat (the first by path is kept)
+           ("Zz Repeats.esp", 0x00000801, '"A mace." it\'s rusted', "")]
     for i, (p, form, _raw, _said) in enumerate(ref):
         folder = dbrev / p.lower()
         folder.mkdir(parents=True, exist_ok=True)
