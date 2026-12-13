@@ -1,4 +1,4 @@
-# fuzconvert: Skyrim voice files to FLAC or WAV
+# fuzconvert: Skyrim voice files to FLAC or WAV (1000% vibe coded for my needs so may not work for your specific setup) 
 
 Turns a folder of Skyrim SE voice files (`.fuz`, or bare `.xwm`) into FLAC or
 WAV and writes the words of each line into `metadata.csv` beside them, the form
