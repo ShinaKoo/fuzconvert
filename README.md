@@ -2,7 +2,7 @@
 
 Turns a folder of Skyrim SE voice files (`.fuz`, or bare `.xwm`) into FLAC or
 WAV and writes the words of each line into `metadata.csv` beside them, the form
-[voicetrain](../voicetrain/README.md)'s `prepare` reads. A window lists every
+[voicetrain](https://github.com/ShinaKoo/AudioUtilTTS-testing/tree/main/tools/voicetrain) (AudioUtilTTS)'s `prepare` reads. A window lists every
 line with its words and length, so clips can be heard and checked before
 training.
 
@@ -18,7 +18,11 @@ In an Ubuntu or Debian system, or an Ubuntu distrobox:
 
 ```
 sudo apt install python3-tk ffmpeg
+git clone https://github.com/ShinaKoo/fuzconvert.git
+cd fuzconvert
 ```
+
+To update later: `git pull` in that folder.
 
 `vgmstream-cli` is used as a second decoder when it is on the `PATH`; ffmpeg
 reads xWMA itself, so it is optional.
@@ -100,7 +104,7 @@ For each file, the first of these that has them:
 ## Then train
 
 ```
-bash ../voicetrain/voice.sh make MyVoice /path/to/MaleNord /path/to/out
+bash AudioUtilTTS-testing/tools/voicetrain/voice.sh make MyVoice /path/to/MaleNord /path/to/out
 ```
 
 ## How a .fuz is read
@@ -129,3 +133,7 @@ the test that counts.
 | `fuzgui.py` | The window (tkinter) |
 | `fuzcore.py` | Reading `.fuz`, converting, finding the words, `metadata.csv` |
 | `tests/` | Test material and checks |
+
+## License
+
+GPL-3.0, as AudioUtilTTS, whose plugin and BSA reading this started from.
