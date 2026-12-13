@@ -1,0 +1,105 @@
+# fuzconvert: Skyrim voice files to FLAC or WAV
+
+Turns a folder of Skyrim SE voice files (`.fuz`, or bare `.xwm`) into FLAC or
+WAV and writes the words of each line into `metadata.csv` beside them, the form
+[voicetrain](../voicetrain/README.md)'s `prepare` reads. A window lists every
+line with its words and length, so clips can be heard and checked before
+training.
+
+Only train on a voice you have the right to use.
+
+Linux-native: Python 3.10+ with tkinter, and ffmpeg. Nothing to install with
+pip unless the game's string tables have to be read out of a compressed BSA
+(then `pip install lz4`).
+
+## Setup
+
+In an Ubuntu or Debian system, or an Ubuntu distrobox:
+
+```
+sudo apt install python3-tk ffmpeg
+```
+
+`vgmstream-cli` is used as a second decoder when it is on the `PATH`; ffmpeg
+reads xWMA itself, so it is optional.
+
+## The window
+
+```
+python3 fuzconvert.py
+```
+
+1. **.fuz folder**: the voice files, for example an extracted
+   `Sound/Voice/Skyrim.esm/MaleNord`. Tick *Subfolders too* for a whole
+   `Sound/Voice` tree.
+2. **Game Data folder** (optional): the words of each line are read from the
+   plugins there (see below).
+3. **Words list** (optional): your own list instead.
+4. **Scan** fills the list. Double-click (or Space) plays a line; Enter edits
+   its words.
+5. **Convert** converts everything, or only the selected lines. The output goes
+   beside each `.fuz` unless an output folder is set. Red lines failed; brown
+   ones are shorter than 1.5 s or longer than 12 s, which voicetrain leaves out.
+
+Settings are kept in `~/.config/fuzconvert.json`.
+
+## From a terminal
+
+```
+python3 fuzconvert.py <folder> [--wav] [--out DIR] [--recursive] [--overwrite]
+                      [--data GAME_DATA] [--texts LIST] [--jobs N]
+```
+
+`python3 fuzconvert.py --help` explains each option.
+
+## Where the words come from
+
+For each file, the first of these that has them:
+
+1. a `.txt` file with the same name beside the `.fuz`
+2. a `metadata.csv` already beside the output (so edits are kept)
+3. the words list: one line per clip, `name|text` (or tab- or comma-separated),
+   where `name` is the file name or the line's form id (`000A1B2C_1` or
+   `000A1B2C`)
+4. the game Data folder. A voice file is named
+   `<quest>_<topic>_<form id>_<response>.fuz` and lives in
+   `Sound/Voice/<plugin>/<voice type>/`; the dialogue response with that form id
+   and number is looked up in that plugin (and, for the base game, in the
+   masters loaded after it, such as `Update.esm`). Localized plugins need their
+   English string tables, loose in `Data/Strings` or in the plugin's BSA or
+   `Skyrim - Interface.bsa`. A plugin is read once, then cached in
+   `~/.cache/fuzconvert`. When the folder does not name the plugin, the five
+   base game masters are searched.
+
+## Then train
+
+```
+bash ../voicetrain/voice.sh make MyVoice /path/to/MaleNord /path/to/out
+```
+
+## How a .fuz is read
+
+`FUZE`, a version number and the size of the lip-sync block, the lip-sync block,
+then the xWMA audio (`RIFF....XWMA`). The audio is cut out and decoded with
+ffmpeg (`fuzcore.split_fuz`, `fuzcore.convert`). The sample rate and channels
+are kept; voicetrain resamples to 24 kHz itself.
+
+## Tests
+
+```
+python3 tests/test_fuzconvert.py
+```
+
+`tests/make_sample.py` builds the test material from nothing: tone-only `.fuz`
+files and a tiny Data folder with one localized and one plain plugin. It is not
+game audio: ffmpeg's WMA encoder is not the game's, so a real `.fuz` is still
+the test that counts.
+
+## Files
+
+| File | Does |
+|---|---|
+| `fuzconvert.py` | Entry point: the window, or the terminal tool with arguments |
+| `fuzgui.py` | The window (tkinter) |
+| `fuzcore.py` | Reading `.fuz`, converting, finding the words, `metadata.csv` |
+| `tests/` | Test material and checks |
