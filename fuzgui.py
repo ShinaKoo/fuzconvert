@@ -158,7 +158,7 @@ class App:
         self.fmt_box.set(FORMATS.get(self.fmt.get(), FORMATS["flac"]))
         self.fmt_box.bind("<<ComboboxSelected>>", self._pick_format)
         self.fmt_box.pack(side="left", **pad)
-        ttk.Checkbutton(opts, text="Convert again if already done", variable=self.overwrite).pack(side="left", **pad)
+        ttk.Checkbutton(opts, text="Overwrite existing converted files", variable=self.overwrite).pack(side="left", **pad)
         ttk.Checkbutton(opts, text="Leave out repeats and <tag> lines", variable=self.leave_out,
                         command=self._rescan_targets).pack(side="left", **pad)
 
