@@ -198,7 +198,7 @@ class App:
         ttk.Button(bottom, text="Play", command=self.play).pack(side="left", **pad)
         ttk.Button(bottom, text="Stop", command=self.stop_playing).pack(side="left", **pad)
         ttk.Button(bottom, text="Edit words (Enter)", command=self.edit_text).pack(side="left", **pad)
-        ttk.Button(bottom, text="Save words", command=self.save_words).pack(side="left", **pad)
+        ttk.Button(bottom, text="Save to metadata.csv", command=self.save_words).pack(side="left", **pad)
         ttk.Button(bottom, text="Open output folder", command=self.open_output).pack(side="left", **pad)
         ttk.Checkbutton(bottom, text="Dark mode", variable=self.dark, command=self.toggle_dark).pack(side="left", **pad)
         self.progress = ttk.Progressbar(bottom, length=200, mode="determinate")
