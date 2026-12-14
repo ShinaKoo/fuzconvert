@@ -72,12 +72,15 @@ class FuzConvert(unittest.TestCase):
         names = [n for n in self.expected if n.startswith("TestQuest") and "0100" not in n]
         lst = self.root / "list.tsv"
         lst.write_text(f"{names[0]}.fuz\tFirst line\n{names[1][-10:]}|By form id\n", encoding="utf-8")
-        r = self.run_tool(folder, "--wav", "--out", out, "--texts", lst)
+        r = self.run_tool(folder, "--wav", "--out", out, "--texts", lst, "--txt")
         self.assertIn("'converted': 3", r.stdout, r.stdout + r.stderr)
         words = self.meta(out)
         self.assertEqual(words[names[0]], "First line")
         self.assertEqual(words[names[1]], "By form id")
         self.assertEqual(len(words), 2)
+        self.assertEqual((out / (names[0] + ".txt")).read_text(encoding="utf-8"), "First line\n")
+        self.assertEqual((out / (names[1] + ".txt")).read_text(encoding="utf-8"), "By form id\n")
+        self.assertEqual(len(list(out.glob("*.txt"))), 2)   # none for the clip without words
         wav = out / (names[0] + ".wav")
         self.assertEqual(wav.read_bytes()[:4], b"RIFF")
 
@@ -117,6 +120,14 @@ class FuzConvert(unittest.TestCase):
                           "--texts", self.root / "s" / "dialogue_ref.txt", "--keep-all")
         self.assertEqual(len(list(out.glob("*.flac"))), 5, r.stdout)
         self.assertNotIn("3dnpc-esp_dbrev_line_0024d48c", self.meta(out))
+        # each half on its own
+        for flag, count in (("--keep-repeats", 4), ("--keep-tags", 4)):
+            sub = self.root / f"dbrev{flag}"
+            r = self.run_tool(self.root / "s" / "DBReV" / "DbRev Test", "--recursive", "--out", sub, "--flat",
+                              "--texts", self.root / "s" / "dialogue_ref.txt", flag)
+            self.assertEqual(len(list(sub.glob("*.flac"))), count, r.stdout)
+        self.assertTrue((self.root / "dbrev--keep-repeats" / "zz_repeats-esp_dbrev_line_00000801.flac").is_file())
+        self.assertTrue((self.root / "dbrev--keep-tags" / "3dnpc-esp_dbrev_line_0024d48c.flac").is_file())
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
