@@ -1,0 +1,6 @@
+#!/bin/sh
+# Start fuzconvert with the Python, tkinter and ffmpeg inside this AppImage.
+HERE="$(dirname "$(readlink -f -- "$0")")"
+export APPDIR="${APPDIR:-$HERE}"
+export PATH="$APPDIR/usr/bin:$PATH"
+exec "$APPDIR/usr/bin/python3.12" "$APPDIR/opt/fuzconvert/fuzconvert.py" "$@"

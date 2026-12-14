@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Builds fuzconvert-x86_64.AppImage: Python 3.12 with tkinter (python-appimage),
+# a static ffmpeg/ffprobe (BtbN builds) and the app, in one file that runs on
+# most x86_64 Linux systems with nothing installed.
+#
+# Usage: packaging/build-appimage.sh [out dir]     (default: dist)
+# Needs: curl, jq, tar, xz. Downloads from github.com.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+OUT="$(mkdir -p "${1:-$ROOT/dist}" && cd "${1:-$ROOT/dist}" && pwd)"
+PY=3.12
+FFMPEG=n7.1                      # BtbN release line; "latest" builds of it
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+cd "$WORK"
+
+asset() {   # asset <owner/repo> <release tag or "latest"> <name regex> -> download URL
+    local api="https://api.github.com/repos/$1/releases/latest"
+    [ "$2" = latest ] || api="https://api.github.com/repos/$1/releases/tags/$2"
+    curl -fsSL ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} "$api" |
+        jq -er --arg re "$3" '[.assets[] | select(.name | test($re))][0].browser_download_url'
+}
+
+echo "== Python $PY with tkinter"
+url="$(asset niess/python-appimage "python$PY" "cp${PY/./}-cp${PY/./}-manylinux2014_x86_64\\.AppImage$")"
+curl -fsSL -o python.AppImage "$url"
+chmod +x python.AppImage
+./python.AppImage --appimage-extract >/dev/null
+mv squashfs-root AppDir
+rm -f AppDir/*.desktop AppDir/*.png AppDir/*.svg AppDir/.DirIcon AppDir/AppRun
+rm -rf AppDir/usr/share/metainfo
+
+echo "== ffmpeg ($FFMPEG)"
+url="$(asset BtbN/FFmpeg-Builds latest "ffmpeg-$FFMPEG-latest-linux64-gpl-${FFMPEG#n}\\.tar\\.xz$")"
+curl -fsSL -o ffmpeg.tar.xz "$url"
+tar -xJf ffmpeg.tar.xz
+for b in ffmpeg ffprobe; do
+    install -m755 ffmpeg-*/bin/$b AppDir/usr/bin/$b
+done
+mkdir -p AppDir/usr/share/licenses/ffmpeg
+cp ffmpeg-*/LICENSE.txt AppDir/usr/share/licenses/ffmpeg/ 2>/dev/null || true
+
+echo "== fuzconvert"
+mkdir -p AppDir/opt/fuzconvert
+cp "$ROOT"/fuzconvert.py "$ROOT"/fuzcore.py "$ROOT"/fuzgui.py "$ROOT"/LICENSE "$ROOT"/README.md AppDir/opt/fuzconvert/
+cp "$ROOT/packaging/AppRun" AppDir/AppRun
+chmod +x AppDir/AppRun
+cp "$ROOT/packaging/fuzconvert.desktop" AppDir/
+cp "$ROOT/packaging/fuzconvert.svg" AppDir/fuzconvert.svg
+cp "$ROOT/packaging/fuzconvert.svg" AppDir/.DirIcon
+
+echo "== lz4 (string tables packed in a BSA)"
+APPDIR="$WORK/AppDir" AppDir/usr/bin/python$PY -m pip install --quiet --no-warn-script-location lz4
+
+echo "== check"
+APPDIR="$WORK/AppDir" AppDir/usr/bin/python$PY -c "import tkinter, _tkinter, lz4.frame; print('tkinter', tkinter.TkVersion, '+ lz4')"
+AppDir/usr/bin/ffmpeg -hide_banner -version | head -1
+
+echo "== appimagetool"
+url="$(asset AppImage/appimagetool continuous 'appimagetool-x86_64\.AppImage$')"
+curl -fsSL -o appimagetool.AppImage "$url"
+chmod +x appimagetool.AppImage
+ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 ./appimagetool.AppImage --no-appstream AppDir "$OUT/fuzconvert-x86_64.AppImage"
+ls -la "$OUT/fuzconvert-x86_64.AppImage"

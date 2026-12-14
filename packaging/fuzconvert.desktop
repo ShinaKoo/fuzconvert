@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=FUZ converter
+Comment=Skyrim .fuz voice files to FLAC or WAV, with their words
+Exec=fuzconvert
+Icon=fuzconvert
+Terminal=false
+Categories=AudioVideo;Audio;

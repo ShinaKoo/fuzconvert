@@ -12,7 +12,24 @@ Linux-native: Python 3.10+ with tkinter, and ffmpeg. Nothing to install with
 pip unless the game's string tables have to be read out of a compressed BSA
 (then `pip install lz4`).
 
-## Setup
+## AppImage: one file, nothing to install
+
+`fuzconvert-x86_64.AppImage` holds its own Python (with tkinter), ffmpeg and
+lz4, so it runs on most x86_64 Linux systems as it is, distrobox or not.
+Download it from the [latest release](https://github.com/ShinaKoo/fuzconvert/releases/tag/latest)
+(rebuilt from `main` on every change), then:
+
+```
+chmod +x fuzconvert-x86_64.AppImage
+./fuzconvert-x86_64.AppImage                # the window
+./fuzconvert-x86_64.AppImage --help         # the terminal tool, same options
+```
+
+If it says FUSE is missing, run it with `--appimage-extract-and-run` added, or
+install `libfuse2` (`fuse2` on some systems). To build it yourself:
+`packaging/build-appimage.sh` (writes `dist/`).
+
+## Setup from the source
 
 In an Ubuntu or Debian system, or an Ubuntu distrobox:
 
