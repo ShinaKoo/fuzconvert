@@ -125,6 +125,8 @@ class App:
         # where the words go: these are used by Save to, by Convert and by an edit
         self.to_meta = tk.BooleanVar(value=cfg.get("to_meta", True))
         self.to_txt = tk.BooleanVar(value=cfg.get("to_txt", False))
+        if self.to_meta.get() and self.to_txt.get():   # one form at a time
+            self.to_txt.set(False)
         self.skip_repeats = tk.BooleanVar(value=cfg.get("skip_repeats", cfg.get("leave_out", True)))
         self.skip_tags = tk.BooleanVar(value=cfg.get("skip_tags", cfg.get("leave_out", True)))
         self.dropped = {}
@@ -204,8 +206,13 @@ class App:
         ttk.Button(bottom, text="Save to", command=self.save_words).pack(side="left", **pad)
         save_to = ttk.Frame(bottom)
         save_to.pack(side="left")
-        ttk.Checkbutton(save_to, text="metadata.csv", variable=self.to_meta, command=self._save_config).pack(anchor="w")
-        ttk.Checkbutton(save_to, text=".txt per clip", variable=self.to_txt, command=self._save_config).pack(anchor="w")
+        self.meta_check = ttk.Checkbutton(save_to, text="metadata.csv", variable=self.to_meta,
+                                          command=lambda: self._sync_save_to(self.to_meta))
+        self.meta_check.pack(anchor="w")
+        self.txt_check = ttk.Checkbutton(save_to, text=".txt per clip", variable=self.to_txt,
+                                         command=lambda: self._sync_save_to(self.to_txt))
+        self.txt_check.pack(anchor="w")
+        self._sync_save_to(None, save=False)
         ttk.Button(bottom, text="Open output folder", command=self.open_output).pack(side="left", **pad)
         ttk.Checkbutton(bottom, text="Dark mode", variable=self.dark, command=self.toggle_dark).pack(side="left", **pad)
         self.progress = ttk.Progressbar(bottom, length=200, mode="determinate")
@@ -242,6 +249,16 @@ class App:
         self.fmt.set(next(k for k, v in FORMATS.items() if v == label))
         self.fmt_box.selection_clear()
         self._rescan_targets()
+
+    def _sync_save_to(self, changed, save=True):
+        """One words form at a time: ticking one unticks and greys out the
+        other; unticking it makes the other available again."""
+        if changed is not None and changed.get():
+            (self.to_txt if changed is self.to_meta else self.to_meta).set(False)
+        self.txt_check.configure(state="disabled" if self.to_meta.get() else "normal")
+        self.meta_check.configure(state="disabled" if self.to_txt.get() else "normal")
+        if save:
+            self._save_config()
 
     def _tag_colors(self):
         self.tree.tag_configure("odd", foreground=self.colors["odd"])   # length voicetrain leaves out
@@ -519,7 +536,7 @@ class App:
 
     @staticmethod
     def _write_words(clips, to_meta, to_txt):
-        """Write the words in the forms ticked; a description of what was written, or ""."""
+        """Write the words in the form ticked; a description of what was written, or ""."""
         done = []
         if to_meta:
             written = fuzcore.write_metadata(clips)
@@ -533,7 +550,7 @@ class App:
 
     def save_words(self):
         if not (self.to_meta.get() or self.to_txt.get()):
-            self.status.set("Tick metadata.csv, .txt per clip or both, then Save to.")
+            self.status.set("Tick metadata.csv or .txt per clip, then Save to.")
             return
         saved = self._write_words(self.clips, self.to_meta.get(), self.to_txt.get())
         if saved:
