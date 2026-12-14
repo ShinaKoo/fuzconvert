@@ -174,12 +174,12 @@ class App:
 
         actions = ttk.Frame(root, padding=(6, 0))
         actions.pack(fill="x")
-        self.convert_sel_button = ttk.Button(actions, text="Convert selected", command=lambda: self.convert(False))
-        self.convert_sel_button.pack(side="right", **pad)
-        self.convert_button = ttk.Button(actions, text="Convert all", command=lambda: self.convert(True))
-        self.convert_button.pack(side="right", **pad)
         self.scan_button = ttk.Button(actions, text="Scan", command=self.scan)
-        self.scan_button.pack(side="right", **pad)
+        self.scan_button.pack(side="left", **pad)
+        self.convert_button = ttk.Button(actions, text="Convert all", command=lambda: self.convert(True))
+        self.convert_button.pack(side="left", **pad)
+        self.convert_sel_button = ttk.Button(actions, text="Convert selected", command=lambda: self.convert(False))
+        self.convert_sel_button.pack(side="left", **pad)
 
         mid = ttk.Frame(root, padding=6)
         mid.pack(fill="both", expand=True)
