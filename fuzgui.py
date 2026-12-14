@@ -29,7 +29,14 @@ THEMES = {
              "button": "#34363b", "active": "#44474d", "select": "#3d5a80", "select_fg": "#ffffff",
              "border": "#4a4c52", "trough": "#2b2c30", "heading": "#2f3034", "disabled": "#6b6f75",
              "odd": "#e0a060", "bad": "#ff6b7a"},
+    # pure black behind everything, for OLED screens; the rest dimmer than dark
+    "oled": {"bg": "#000000", "fg": "#c8c8c8", "field": "#000000", "hint": "#7a7f85",
+             "button": "#121212", "active": "#1e1e1e", "select": "#1f3550", "select_fg": "#e6e6e6",
+             "border": "#262626", "trough": "#0a0a0a", "heading": "#0c0c0c", "disabled": "#505357",
+             "odd": "#b07a40", "bad": "#d04a58"},
 }
+# The looks, as the drop-down shows them
+MODES = {"light": "Light Mode", "dark": "Dark Mode", "oled": "OLED Mode"}
 
 
 def apply_theme(root, name):
@@ -94,8 +101,9 @@ class App:
         root.minsize(800, 450)
 
         cfg = self._load_config()
-        self.dark = tk.BooleanVar(value=cfg.get("dark", True))   # Dark Mode unless chosen otherwise
-        self.colors = apply_theme(root, "dark" if self.dark.get() else "light")
+        # Dark Mode unless chosen otherwise (an older "dark": false setting means Light Mode)
+        self.mode = cfg.get("mode") if cfg.get("mode") in THEMES else ("light" if cfg.get("dark") is False else "dark")
+        self.colors = apply_theme(root, self.mode)
         self.folder = tk.StringVar(value=cfg.get("folder", ""))
         self.out_dir = tk.StringVar(value=cfg.get("out_dir", ""))
         self.beside = tk.BooleanVar(value=cfg.get("beside", True))
@@ -164,8 +172,8 @@ class App:
         self.convert_button.pack(side="left", **pad)
         self.convert_sel_button = ttk.Button(actions, text="Convert selected", command=lambda: self.convert(False))
         self.convert_sel_button.pack(side="left", **pad)
-        self.mode_box = ttk.Combobox(actions, state="readonly", width=12, values=["Light Mode", "Dark Mode"])
-        self.mode_box.set("Dark Mode" if self.dark.get() else "Light Mode")
+        self.mode_box = ttk.Combobox(actions, state="readonly", width=12, values=list(MODES.values()))
+        self.mode_box.set(MODES[self.mode])
         self.mode_box.bind("<<ComboboxSelected>>", self._pick_mode)
         self.mode_box.pack(side="right", **pad)
 
@@ -226,7 +234,7 @@ class App:
             CONFIG.write_text(json.dumps({
                 "folder": self.folder.get(), "out_dir": self.out_dir.get(), "beside": self.beside.get(),
                 "data_dir": self.data_dir.get(), "texts": self.texts.get(), "fmt": self.fmt.get(),
-                "recursive": self.recursive.get(), "keep_tree": self.keep_tree.get(), "skip_repeats": self.skip_repeats.get(), "skip_tags": self.skip_tags.get(), "dark": self.dark.get(),
+                "recursive": self.recursive.get(), "keep_tree": self.keep_tree.get(), "skip_repeats": self.skip_repeats.get(), "skip_tags": self.skip_tags.get(), "mode": self.mode,
                 "to_meta": self.to_meta.get(), "to_txt": self.to_txt.get()}, indent=1), encoding="utf-8")
         except OSError:
             pass
@@ -249,12 +257,9 @@ class App:
         self.tree.tag_configure("bad", foreground=self.colors["bad"])
 
     def _pick_mode(self, _e=None):
-        self.dark.set(self.mode_box.get() == "Dark Mode")
+        self.mode = next(k for k, v in MODES.items() if v == self.mode_box.get())
         self.mode_box.selection_clear()
-        self.toggle_dark()
-
-    def toggle_dark(self):
-        self.colors = apply_theme(self.root, "dark" if self.dark.get() else "light")
+        self.colors = apply_theme(self.root, self.mode)
         self._tag_colors()
         self._save_config()
 

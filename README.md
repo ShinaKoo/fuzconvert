@@ -50,7 +50,8 @@ python3 fuzconvert.py
    ones are shorter than 1.5 s or longer than 12 s, which voicetrain leaves out.
 
 The drop-down on the right of the Scan row switches between *Dark Mode* (the
-default) and *Light Mode*.
+default), *Light Mode* and *OLED Mode* (a pure black background with dimmer
+colours, for OLED screens).
 
 voicetrain reads the words in either of two forms: `metadata.csv`, or a `.txt`
 with the same name beside each clip. Either one is enough. The two checkboxes
