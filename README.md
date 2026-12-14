@@ -43,7 +43,10 @@ python3 fuzconvert.py
    its words.
 5. **Convert all** converts every listed line; **Convert selected** only the
    lines selected (Ctrl or Shift + click). The output goes
-   beside each `.fuz` unless an output folder is set. Red lines failed; brown
+   beside each `.fuz` unless an output folder is set. In an output folder,
+   *Maintain sub-folder structure from .fuz folder* keeps the subfolders;
+   unticked, every file goes into that one folder with its subfolders in its
+   name, which is what voicetrain wants. Red lines failed; brown
    ones are shorter than 1.5 s or longer than 12 s, which voicetrain leaves out.
 
 *Dark mode* (bottom row) switches the window to dark colours. The first time,
@@ -63,8 +66,8 @@ file name.
 1. **.fuz folder**: the pack's folder, e.g. `Sound/DBReV/<pack>`, with
    *Subfolders too* ticked.
 2. **Words list**: the pack's `dialogue_ref.txt`.
-3. **Output folder**: an empty folder, with *all in one folder (for training)*
-   ticked. Every clip lands there, named after its plugin and form id
+3. **Output folder**: an empty folder, with *Maintain sub-folder structure
+   from .fuz folder* unticked. Every clip lands there, named after its plugin and form id
    (`3dnpc-esp_dbrev_line_000884ad.flac`), with one `metadata.csv` for all.
 
 Terminal equivalent:

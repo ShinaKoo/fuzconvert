@@ -119,7 +119,8 @@ class App:
         self.texts = tk.StringVar(value=cfg.get("texts", ""))
         self.fmt = tk.StringVar(value=cfg.get("fmt", "flac"))
         self.recursive = tk.BooleanVar(value=cfg.get("recursive", False))
-        self.flat = tk.BooleanVar(value=cfg.get("flat", True))
+        # ticked: the output folder gets the .fuz folder's subfolders; unticked: one folder, the subfolders in each name
+        self.keep_tree = tk.BooleanVar(value=cfg.get("keep_tree", not cfg.get("flat", True)))
         self.overwrite = tk.BooleanVar(value=False)
         self.skip_repeats = tk.BooleanVar(value=cfg.get("skip_repeats", cfg.get("leave_out", True)))
         self.skip_tags = tk.BooleanVar(value=cfg.get("skip_tags", cfg.get("leave_out", True)))
@@ -149,7 +150,8 @@ class App:
         out_opts = ttk.Frame(top)
         out_opts.grid(row=3, column=3, sticky="w")
         ttk.Checkbutton(out_opts, text="beside the .fuz files", variable=self.beside, command=self._sync_out).pack(side="left", **pad)
-        self.flat_check = ttk.Checkbutton(out_opts, text="all in one folder (for training)", variable=self.flat)
+        self.flat_check = ttk.Checkbutton(out_opts, text="Maintain sub-folder structure from .fuz folder",
+                                          variable=self.keep_tree)
         self.flat_check.pack(side="left", **pad)
 
         opts = ttk.Frame(root, padding=(6, 0))
@@ -223,7 +225,7 @@ class App:
             CONFIG.write_text(json.dumps({
                 "folder": self.folder.get(), "out_dir": self.out_dir.get(), "beside": self.beside.get(),
                 "data_dir": self.data_dir.get(), "texts": self.texts.get(), "fmt": self.fmt.get(),
-                "recursive": self.recursive.get(), "flat": self.flat.get(), "skip_repeats": self.skip_repeats.get(), "skip_tags": self.skip_tags.get(), "dark": self.dark.get()}, indent=1), encoding="utf-8")
+                "recursive": self.recursive.get(), "keep_tree": self.keep_tree.get(), "skip_repeats": self.skip_repeats.get(), "skip_tags": self.skip_tags.get(), "dark": self.dark.get()}, indent=1), encoding="utf-8")
         except OSError:
             pass
 
@@ -347,7 +349,7 @@ class App:
             return
         self._save_config()
         fmt, recursive, out = self.fmt.get(), self.recursive.get(), self._target_dir()
-        flat = bool(out) and self.flat.get()
+        flat = bool(out) and not self.keep_tree.get()
         skip_repeats, skip_tags = self.skip_repeats.get(), self.skip_tags.get()
         data, texts = self.data_dir.get().strip() or None, self.texts.get().strip() or None
         if data and not Path(data).is_dir():
