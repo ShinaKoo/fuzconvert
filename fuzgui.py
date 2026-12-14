@@ -251,12 +251,9 @@ class App:
         self._rescan_targets()
 
     def _sync_save_to(self, changed, save=True):
-        """One words form at a time: ticking one unticks and greys out the
-        other; unticking it makes the other available again."""
+        """One words form at a time: ticking one unticks the other."""
         if changed is not None and changed.get():
             (self.to_txt if changed is self.to_meta else self.to_meta).set(False)
-        self.txt_check.configure(state="disabled" if self.to_meta.get() else "normal")
-        self.meta_check.configure(state="disabled" if self.to_txt.get() else "normal")
         if save:
             self._save_config()
 
