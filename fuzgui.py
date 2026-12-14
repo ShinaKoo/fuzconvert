@@ -32,22 +32,6 @@ THEMES = {
 }
 
 
-def system_prefers_dark():
-    """True when the desktop asks for a dark look (GNOME/Budgie setting or a
-    dark GTK theme); False when it says nothing."""
-    if "dark" in os.environ.get("GTK_THEME", "").lower():
-        return True
-    for key in ("color-scheme", "gtk-theme"):
-        try:
-            r = subprocess.run(["gsettings", "get", "org.gnome.desktop.interface", key],
-                               capture_output=True, text=True, timeout=2)
-        except (OSError, subprocess.SubprocessError):
-            return False
-        if "dark" in r.stdout.lower():
-            return True
-    return False
-
-
 def apply_theme(root, name):
     """Colour every ttk widget, and the plain Tk ones (dialogs, text box,
     file picker) through the option database."""
@@ -110,7 +94,7 @@ class App:
         root.minsize(800, 450)
 
         cfg = self._load_config()
-        self.dark = tk.BooleanVar(value=cfg["dark"] if "dark" in cfg else system_prefers_dark())
+        self.dark = tk.BooleanVar(value=cfg.get("dark", True))   # Dark Mode unless chosen otherwise
         self.colors = apply_theme(root, "dark" if self.dark.get() else "light")
         self.folder = tk.StringVar(value=cfg.get("folder", ""))
         self.out_dir = tk.StringVar(value=cfg.get("out_dir", ""))
@@ -180,6 +164,10 @@ class App:
         self.convert_button.pack(side="left", **pad)
         self.convert_sel_button = ttk.Button(actions, text="Convert selected", command=lambda: self.convert(False))
         self.convert_sel_button.pack(side="left", **pad)
+        self.mode_box = ttk.Combobox(actions, state="readonly", width=12, values=["Light Mode", "Dark Mode"])
+        self.mode_box.set("Dark Mode" if self.dark.get() else "Light Mode")
+        self.mode_box.bind("<<ComboboxSelected>>", self._pick_mode)
+        self.mode_box.pack(side="right", **pad)
 
         mid = ttk.Frame(root, padding=6)
         mid.pack(fill="both", expand=True)
@@ -214,7 +202,6 @@ class App:
         self.txt_check.pack(anchor="w")
         self._sync_save_to(None, save=False)
         ttk.Button(bottom, text="Open output folder", command=self.open_output).pack(side="left", **pad)
-        ttk.Checkbutton(bottom, text="Dark mode", variable=self.dark, command=self.toggle_dark).pack(side="left", **pad)
         self.progress = ttk.Progressbar(bottom, length=200, mode="determinate")
         self.progress.pack(side="right", **pad)
         ttk.Label(root, textvariable=self.status, padding=(10, 0, 10, 8), anchor="w").pack(fill="x")
@@ -260,6 +247,11 @@ class App:
     def _tag_colors(self):
         self.tree.tag_configure("odd", foreground=self.colors["odd"])   # length voicetrain leaves out
         self.tree.tag_configure("bad", foreground=self.colors["bad"])
+
+    def _pick_mode(self, _e=None):
+        self.dark.set(self.mode_box.get() == "Dark Mode")
+        self.mode_box.selection_clear()
+        self.toggle_dark()
 
     def toggle_dark(self):
         self.colors = apply_theme(self.root, "dark" if self.dark.get() else "light")

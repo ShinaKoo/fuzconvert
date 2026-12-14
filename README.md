@@ -49,8 +49,8 @@ python3 fuzconvert.py
    name, which is what voicetrain wants. Red lines failed; brown
    ones are shorter than 1.5 s or longer than 12 s, which voicetrain leaves out.
 
-*Dark mode* (bottom row) switches the window to dark colours. The first time,
-it follows the desktop's dark setting (GNOME, Budgie and GTK themes).
+The drop-down on the right of the Scan row switches between *Dark Mode* (the
+default) and *Light Mode*.
 
 voicetrain reads the words in either of two forms: `metadata.csv`, or a `.txt`
 with the same name beside each clip. Either one is enough. The two checkboxes
