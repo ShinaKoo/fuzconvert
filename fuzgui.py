@@ -137,6 +137,7 @@ class App:
             ttk.Label(top, text=hint, style="Hint.TLabel").grid(row=r, column=3, sticky="w", **pad)
 
         row(0, ".fuz folder", self.folder, lambda: self._pick_dir(self.folder), "")
+        ttk.Checkbutton(top, text="Subfolders too", variable=self.recursive).grid(row=0, column=3, sticky="w", **pad)
         row(1, "Game Data folder", self.data_dir, lambda: self._pick_dir(self.data_dir), "optional: reads the words from the plugins")
         row(2, "Words list", self.texts, self._pick_texts, "optional: e.g. DBReV dialogue_ref.txt")
         ttk.Label(top, text="Output folder").grid(row=3, column=0, sticky="w", **pad)
@@ -157,7 +158,6 @@ class App:
         self.fmt_box.set(FORMATS.get(self.fmt.get(), FORMATS["flac"]))
         self.fmt_box.bind("<<ComboboxSelected>>", self._pick_format)
         self.fmt_box.pack(side="left", **pad)
-        ttk.Checkbutton(opts, text="Subfolders too", variable=self.recursive).pack(side="left", **pad)
         ttk.Checkbutton(opts, text="Convert again if already done", variable=self.overwrite).pack(side="left", **pad)
         ttk.Checkbutton(opts, text="Leave out repeats and <tag> lines", variable=self.leave_out,
                         command=self._rescan_targets).pack(side="left", **pad)
