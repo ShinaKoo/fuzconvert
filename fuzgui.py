@@ -16,6 +16,9 @@ from fuzconvert import convert_all
 
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "fuzconvert.json"
 
+# The output formats offered, as the drop-down shows them
+FORMATS = {"flac": "FLAC", "wav": "WAV (16-bit)"}
+
 # Colours of the two looks. "odd": a length voicetrain leaves out; "bad": failed.
 THEMES = {
     "light": {"bg": "#dcdad5", "fg": "#1e1e1e", "field": "#ffffff", "hint": "#666666",
@@ -72,6 +75,10 @@ def apply_theme(root, name):
     st.map("Treeview", background=[("selected", c["select"])], foreground=[("selected", c["select_fg"])])
     st.configure("Treeview.Heading", background=c["heading"], foreground=c["fg"])
     st.map("Treeview.Heading", background=[("active", c["active"])])
+    st.configure("TCombobox", fieldbackground=c["field"], foreground=c["fg"], background=c["button"],
+                 arrowcolor=c["fg"], selectbackground=c["field"], selectforeground=c["fg"])
+    st.map("TCombobox", fieldbackground=[("readonly", c["field"])], foreground=[("readonly", c["fg"])],
+           background=[("active", c["active"])])
     st.configure("TScrollbar", background=c["button"], arrowcolor=c["fg"])
     st.map("TScrollbar", background=[("active", c["active"])])
     st.configure("TProgressbar", background=c["select"])
@@ -81,7 +88,10 @@ def apply_theme(root, name):
                      ("*selectForeground", "select_fg"), ("*insertBackground", "fg"),
                      ("*Entry.Background", "field"), ("*Text.Background", "field"),
                      ("*Listbox.Background", "field"), ("*activeBackground", "active"),
-                     ("*activeForeground", "fg"), ("*highlightBackground", "bg")):
+                     ("*activeForeground", "fg"), ("*highlightBackground", "bg"),
+                     ("*TCombobox*Listbox.background", "field"), ("*TCombobox*Listbox.foreground", "fg"),
+                     ("*TCombobox*Listbox.selectBackground", "select"),
+                     ("*TCombobox*Listbox.selectForeground", "select_fg")):
         root.option_add(opt, c[key])
     return c
 
@@ -142,17 +152,23 @@ class App:
 
         opts = ttk.Frame(root, padding=(6, 0))
         opts.pack(fill="x")
-        ttk.Radiobutton(opts, text="FLAC", value="flac", variable=self.fmt, command=self._rescan_targets).pack(side="left", **pad)
-        ttk.Radiobutton(opts, text="WAV", value="wav", variable=self.fmt, command=self._rescan_targets).pack(side="left", **pad)
+        ttk.Label(opts, text="Format").pack(side="left", **pad)
+        self.fmt_box = ttk.Combobox(opts, state="readonly", width=12, values=list(FORMATS.values()))
+        self.fmt_box.set(FORMATS.get(self.fmt.get(), FORMATS["flac"]))
+        self.fmt_box.bind("<<ComboboxSelected>>", self._pick_format)
+        self.fmt_box.pack(side="left", **pad)
         ttk.Checkbutton(opts, text="Subfolders too", variable=self.recursive).pack(side="left", **pad)
         ttk.Checkbutton(opts, text="Convert again if already done", variable=self.overwrite).pack(side="left", **pad)
         ttk.Checkbutton(opts, text="Leave out repeats and <tag> lines", variable=self.leave_out,
                         command=self._rescan_targets).pack(side="left", **pad)
-        self.convert_sel_button = ttk.Button(opts, text="Convert selected", command=lambda: self.convert(False))
+
+        actions = ttk.Frame(root, padding=(6, 0))
+        actions.pack(fill="x")
+        self.convert_sel_button = ttk.Button(actions, text="Convert selected", command=lambda: self.convert(False))
         self.convert_sel_button.pack(side="right", **pad)
-        self.convert_button = ttk.Button(opts, text="Convert all", command=lambda: self.convert(True))
+        self.convert_button = ttk.Button(actions, text="Convert all", command=lambda: self.convert(True))
         self.convert_button.pack(side="right", **pad)
-        self.scan_button = ttk.Button(opts, text="Scan", command=self.scan)
+        self.scan_button = ttk.Button(actions, text="Scan", command=self.scan)
         self.scan_button.pack(side="right", **pad)
 
         mid = ttk.Frame(root, padding=6)
@@ -207,6 +223,12 @@ class App:
                 "recursive": self.recursive.get(), "flat": self.flat.get(), "leave_out": self.leave_out.get(), "dark": self.dark.get()}, indent=1), encoding="utf-8")
         except OSError:
             pass
+
+    def _pick_format(self, _e=None):
+        label = self.fmt_box.get()
+        self.fmt.set(next(k for k, v in FORMATS.items() if v == label))
+        self.fmt_box.selection_clear()
+        self._rescan_targets()
 
     def _tag_colors(self):
         self.tree.tag_configure("odd", foreground=self.colors["odd"])   # length voicetrain leaves out
