@@ -24,9 +24,9 @@ With no arguments the window opens. From a terminal:
                 dialogue_ref.txt
   --jobs N      conversions at once (default: number of CPUs)
   --keep-repeats  also convert lines whose words repeat another line's
-                (left out by default; the first one is kept)
+                (excluded by default; the first one is kept)
   --keep-tags   also convert lines with a <tag> such as <Alias=Player>, or
-                that are only a stage direction (left out by default)
+                that are only a stage direction (excluded by default)
   --keep-all    both of the above
 
 The words go into metadata.csv beside the outputs ("file name|text"), which is
@@ -97,7 +97,7 @@ def main(argv):
     if repeats or tags:
         clips, dropped = fuzcore.leave_out(clips, repeats, tags)
         if dropped:
-            print(f"left out: {dropped} (--keep-repeats, --keep-tags or --keep-all convert them too); {len(clips)} to convert")
+            print(f"excluded: {dropped} (--keep-repeats, --keep-tags or --keep-all convert them too); {len(clips)} to convert")
 
     done = [0]
 

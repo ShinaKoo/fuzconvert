@@ -77,19 +77,19 @@ python3 fuzconvert.py "Sound/DBReV/<pack>" --recursive --out ~/clips/<pack> --fl
 The words are written as they are spoken: stage directions in `(...)`,
 `[...]` and `*...*` are left out.
 
-Two checkboxes, both ticked by default, leave lines out of the list and the
+Two checkboxes, both ticked by default, exclude lines from the list and the
 conversion:
 
-- *Leave out repeated lines* (`--keep-repeats` turns it off in a terminal): a
+- *Exclude repeated lines* (`--keep-repeats` turns it off in a terminal): a
   line whose words repeat another's (case, spacing, quotes and end
   punctuation aside); the first one, in folder and file order, is kept
-- *Leave out <tag> lines* (`--keep-tags`): a line with a tag the game fills
+- *Exclude <tag> lines* (`--keep-tags`): a line with a tag the game fills
   in at run time (`<Alias=Player>`), as the recording says words the text
   does not, and a line that is only a stage direction (`*kiss Astrid*`)
 
 `--keep-all` turns off both.
 
-The status line says how many were left out and why. Lines for which no words
+The status line says how many were excluded and why. Lines for which no words
 were found at all stay listed, so their words can be typed in.
 
 ## From a terminal

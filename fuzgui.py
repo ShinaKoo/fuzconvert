@@ -160,9 +160,9 @@ class App:
         self.fmt_box.bind("<<ComboboxSelected>>", self._pick_format)
         self.fmt_box.pack(side="left", **pad)
         ttk.Checkbutton(opts, text="Overwrite existing converted files", variable=self.overwrite).pack(side="left", **pad)
-        ttk.Checkbutton(opts, text="Leave out repeated lines", variable=self.skip_repeats,
+        ttk.Checkbutton(opts, text="Exclude repeated lines", variable=self.skip_repeats,
                         command=self._rescan_targets).pack(side="left", **pad)
-        ttk.Checkbutton(opts, text="Leave out <tag> lines", variable=self.skip_tags,
+        ttk.Checkbutton(opts, text="Exclude <tag> lines", variable=self.skip_tags,
                         command=self._rescan_targets).pack(side="left", **pad)
 
         actions = ttk.Frame(root, padding=(6, 0))
@@ -383,7 +383,7 @@ class App:
             with_text = sum(1 for c in clips if c.text)
             msg = f"{len(clips)} files listed, {with_text} with words."
             if self.dropped:
-                msg += f" Left out {found - len(clips)} of {found}: " + ", ".join(f"{n} {why}" for why, n in self.dropped.items()) + "."
+                msg += f" Excluded {found - len(clips)} of {found}: " + ", ".join(f"{n} {why}" for why, n in self.dropped.items()) + "."
             if dialogue and dialogue.failed:
                 msg += " Not read: " + "; ".join(f"{p} ({why})" for p, why in dialogue.failed.items() if p in fuzcore.VANILLA or why != "not in the Data folder")
             if with_text < len(clips) and not data and not texts:
