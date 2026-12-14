@@ -4,7 +4,7 @@
 # most x86_64 Linux systems with nothing installed.
 #
 # Usage: packaging/build-appimage.sh [out dir]     (default: dist)
-# Needs: curl, jq, tar, xz. Downloads from github.com.
+# Needs: curl, jq, tar, xz, rsvg-convert (librsvg2-bin). Downloads from github.com.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -48,8 +48,7 @@ cp "$ROOT"/fuzconvert.py "$ROOT"/fuzcore.py "$ROOT"/fuzgui.py "$ROOT"/LICENSE "$
 cp "$ROOT/packaging/AppRun" AppDir/AppRun
 chmod +x AppDir/AppRun
 cp "$ROOT/packaging/fuzconvert.desktop" AppDir/
-cp "$ROOT/packaging/fuzconvert.svg" AppDir/fuzconvert.svg
-cp "$ROOT/packaging/fuzconvert.svg" AppDir/.DirIcon
+rsvg-convert -w 256 -h 256 "$ROOT/packaging/fuzconvert.svg" -o AppDir/fuzconvert.png   # appimagetool makes .DirIcon from it
 
 echo "== lz4 (string tables packed in a BSA)"
 APPDIR="$WORK/AppDir" AppDir/usr/bin/python$PY -m pip install --quiet --no-warn-script-location lz4
@@ -59,6 +58,7 @@ APPDIR="$WORK/AppDir" AppDir/usr/bin/python$PY -c "import tkinter, _tkinter, lz4
 AppDir/usr/bin/ffmpeg -hide_banner -version | head -1
 
 echo "== appimagetool"
+chmod -R a+rX AppDir          # mktemp and the extracted Python leave 0700 dirs; other users must read them
 url="$(asset AppImage/appimagetool continuous 'appimagetool-x86_64\.AppImage$')"
 curl -fsSL -o appimagetool.AppImage "$url"
 chmod +x appimagetool.AppImage

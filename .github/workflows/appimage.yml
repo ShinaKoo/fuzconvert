@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Tools for the build and the checks
-        run: sudo apt-get update -q && sudo apt-get install -y -q jq xvfb ffmpeg
+        run: sudo apt-get update -q && sudo apt-get install -y -q jq xvfb ffmpeg librsvg2-bin
 
       - name: Tests (system Python)
         run: python3 tests/test_fuzconvert.py
