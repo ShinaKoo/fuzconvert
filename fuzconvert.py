@@ -6,7 +6,7 @@ With no arguments the window opens. From a terminal:
 
   fuzconvert.py <folder> [--wav] [--out DIR [--flat]] [--recursive] [--overwrite]
                 [--data GAME_DATA] [--texts LIST] [--jobs N]
-                [--keep-repeats] [--keep-tags] [--keep-all]
+                [--keep-repeats] [--keep-tags] [--keep-all] [--txt]
 
   <folder>      the .fuz files (Sound/Voice/<plugin>/<voice type>/ or a copy of it)
   --wav         16-bit WAV instead of FLAC
@@ -28,6 +28,8 @@ With no arguments the window opens. From a terminal:
   --keep-tags   also convert lines with a <tag> such as <Alias=Player>, or
                 that are only a stage direction (excluded by default)
   --keep-all    both of the above
+  --txt         also write a .txt with the same name beside each output,
+                holding its words (voicetrain reads either form)
 
 The words go into metadata.csv beside the outputs ("file name|text"), which is
 what voicetrain's prepare.py reads.
@@ -78,6 +80,7 @@ def main(argv):
     ap.add_argument("--texts")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--keep-all", action="store_true")
+    ap.add_argument("--txt", action="store_true")
     ap.add_argument("--keep-repeats", action="store_true")
     ap.add_argument("--keep-tags", action="store_true")
     a = ap.parse_args(argv)
@@ -110,6 +113,8 @@ def main(argv):
 
     convert_all(clips, fmt, a.overwrite, a.jobs, tool, progress)
     written = fuzcore.write_metadata(clips)
+    if a.txt:
+        print(f"wrote {fuzcore.write_txt_files(clips)} .txt files")
 
     counts = {}
     for c in clips:

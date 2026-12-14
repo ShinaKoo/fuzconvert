@@ -52,6 +52,11 @@ python3 fuzconvert.py
 *Dark mode* (bottom row) switches the window to dark colours. The first time,
 it follows the desktop's dark setting (GNOME, Budgie and GTK themes).
 
+voicetrain reads the words in either of two forms, and the window can write
+both: `metadata.csv` (written on every conversion; **Save to metadata.csv**
+writes it again) or a `.txt` with the same name beside each clip (**Save as
+.txt per clip**, or `--txt` in a terminal). Either one is enough.
+
 Settings are kept in `~/.config/fuzconvert.json`.
 
 ## A Dragonborn ReVoiced pack
@@ -100,7 +105,7 @@ were found at all stay listed, so their words can be typed in.
 ```
 python3 fuzconvert.py <folder> [--wav] [--out DIR [--flat]] [--recursive] [--overwrite]
                       [--data GAME_DATA] [--texts LIST] [--jobs N]
-                      [--keep-repeats] [--keep-tags] [--keep-all]
+                      [--keep-repeats] [--keep-tags] [--keep-all] [--txt]
 ```
 
 `python3 fuzconvert.py --help` explains each option.

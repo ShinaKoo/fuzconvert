@@ -72,12 +72,15 @@ class FuzConvert(unittest.TestCase):
         names = [n for n in self.expected if n.startswith("TestQuest") and "0100" not in n]
         lst = self.root / "list.tsv"
         lst.write_text(f"{names[0]}.fuz\tFirst line\n{names[1][-10:]}|By form id\n", encoding="utf-8")
-        r = self.run_tool(folder, "--wav", "--out", out, "--texts", lst)
+        r = self.run_tool(folder, "--wav", "--out", out, "--texts", lst, "--txt")
         self.assertIn("'converted': 3", r.stdout, r.stdout + r.stderr)
         words = self.meta(out)
         self.assertEqual(words[names[0]], "First line")
         self.assertEqual(words[names[1]], "By form id")
         self.assertEqual(len(words), 2)
+        self.assertEqual((out / (names[0] + ".txt")).read_text(encoding="utf-8"), "First line\n")
+        self.assertEqual((out / (names[1] + ".txt")).read_text(encoding="utf-8"), "By form id\n")
+        self.assertEqual(len(list(out.glob("*.txt"))), 2)   # none for the clip without words
         wav = out / (names[0] + ".wav")
         self.assertEqual(wav.read_bytes()[:4], b"RIFF")
 

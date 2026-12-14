@@ -199,6 +199,7 @@ class App:
         ttk.Button(bottom, text="Stop", command=self.stop_playing).pack(side="left", **pad)
         ttk.Button(bottom, text="Edit words (Enter)", command=self.edit_text).pack(side="left", **pad)
         ttk.Button(bottom, text="Save to metadata.csv", command=self.save_words).pack(side="left", **pad)
+        ttk.Button(bottom, text="Save as .txt per clip", command=self.save_txt).pack(side="left", **pad)
         ttk.Button(bottom, text="Open output folder", command=self.open_output).pack(side="left", **pad)
         ttk.Checkbutton(bottom, text="Dark mode", variable=self.dark, command=self.toggle_dark).pack(side="left", **pad)
         self.progress = ttk.Progressbar(bottom, length=200, mode="determinate")
@@ -497,6 +498,7 @@ class App:
             self._row(c)
             if c.out.is_file():
                 fuzcore.write_metadata([c])
+                fuzcore.write_txt_files([c], only_existing=True)
             win.destroy()
             return "break"
 
@@ -514,6 +516,13 @@ class App:
             self.status.set("Saved the words to " + ", ".join(str(m) for m in written))
         else:
             self.status.set("Nothing to save yet: the words are saved beside converted files.")
+
+    def save_txt(self):
+        n = fuzcore.write_txt_files(self.clips)
+        if n:
+            self.status.set(f"Wrote {n} .txt files, one beside each converted clip with its words.")
+        else:
+            self.status.set("Nothing to save yet: a .txt is written beside each converted clip that has words.")
 
     def open_output(self):
         target = self._target_dir() or self.folder.get()

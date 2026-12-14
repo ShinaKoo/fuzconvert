@@ -275,6 +275,23 @@ def existing_metadata(folder):
     return out
 
 
+def write_txt_files(clips, only_existing=False):
+    """The other form voicetrain reads: a .txt with the same name beside each
+    converted file, holding its words. Returns how many were written.
+    only_existing: rewrite only .txt files already there (after an edit)."""
+    n = 0
+    for c in clips:
+        if c.text and c.out.is_file():
+            txt = c.out.with_suffix(".txt")
+            if only_existing and not txt.is_file():
+                continue
+            part = txt.with_name(txt.name + ".part")
+            part.write_text(one_line(c.text) + "\n", encoding="utf-8")
+            part.replace(txt)
+            n += 1
+    return n
+
+
 def write_metadata(clips):
     """Add or replace the lines of these clips in metadata.csv beside each output,
     keeping the lines already there for other files. Returns the files written."""
