@@ -2,7 +2,7 @@
 
 Turns a folder of Skyrim SE voice files (`.fuz`, or bare `.xwm`) into FLAC or
 WAV and writes the words of each line into `metadata.csv` beside them, the form
-[voicetrain](https://github.com/ShinaKoo/AudioUtilTTS-testing/tree/main/tools/voicetrain) (AudioUtilTTS)'s `prepare` reads. A window lists every
+[voicetrain](https://github.com/ShinaKoo/AudioUtilTTS-AMD/tree/main/tools/voicetrain) ([AMD AudioUtilTTS](https://github.com/ShinaKoo/AudioUtilTTS-AMD))'s `prepare` reads. A window lists every
 line with its words and length, so clips can be heard and checked before
 training.
 
@@ -117,8 +117,11 @@ For each file, the first of these that has them:
 
 ## Then train
 
+With voicetrain from [AMD AudioUtilTTS](https://github.com/ShinaKoo/AudioUtilTTS-AMD):
+
 ```
-bash AudioUtilTTS-testing/tools/voicetrain/voice.sh make MyVoice /path/to/MaleNord /path/to/out
+git clone https://github.com/ShinaKoo/AudioUtilTTS-AMD.git
+bash AudioUtilTTS-AMD/tools/voicetrain/voice.sh make MyVoice /path/to/clips /path/to/out
 ```
 
 ## How a .fuz is read
