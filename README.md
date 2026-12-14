@@ -46,6 +46,9 @@ python3 fuzconvert.py
    beside each `.fuz` unless an output folder is set. Red lines failed; brown
    ones are shorter than 1.5 s or longer than 12 s, which voicetrain leaves out.
 
+*Dark mode* (bottom row) switches the window to dark colours. The first time,
+it follows the desktop's dark setting (GNOME, Budgie and GTK themes).
+
 Settings are kept in `~/.config/fuzconvert.json`.
 
 ## A Dragonborn ReVoiced pack
@@ -74,7 +77,7 @@ python3 fuzconvert.py "Sound/DBReV/<pack>" --recursive --out ~/clips/<pack> --fl
 The words are written as they are spoken: stage directions in `(...)`,
 `[...]` and `*...*` are left out.
 
-With *Leave out repeated lines and <tag> lines* ticked (the default; `--keep-all`
+With *Leave out repeats and <tag> lines* ticked (the default; `--keep-all`
 turns it off in a terminal), these lines are neither listed nor converted:
 
 - a line whose words repeat another's (case, spacing, quotes and end

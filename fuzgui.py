@@ -16,6 +16,75 @@ from fuzconvert import convert_all
 
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "fuzconvert.json"
 
+# Colours of the two looks. "odd": a length voicetrain leaves out; "bad": failed.
+THEMES = {
+    "light": {"bg": "#dcdad5", "fg": "#1e1e1e", "field": "#ffffff", "hint": "#666666",
+              "button": "#e6e4df", "active": "#eeedea", "select": "#4a6984", "select_fg": "#ffffff",
+              "border": "#9e9a91", "trough": "#c9c6bf", "heading": "#dcdad5", "disabled": "#9a9a9a",
+              "odd": "#a0522d", "bad": "#b00020"},
+    "dark": {"bg": "#202124", "fg": "#e3e3e3", "field": "#2b2c30", "hint": "#9aa0a6",
+             "button": "#34363b", "active": "#44474d", "select": "#3d5a80", "select_fg": "#ffffff",
+             "border": "#4a4c52", "trough": "#2b2c30", "heading": "#2f3034", "disabled": "#6b6f75",
+             "odd": "#e0a060", "bad": "#ff6b7a"},
+}
+
+
+def system_prefers_dark():
+    """True when the desktop asks for a dark look (GNOME/Budgie setting or a
+    dark GTK theme); False when it says nothing."""
+    if "dark" in os.environ.get("GTK_THEME", "").lower():
+        return True
+    for key in ("color-scheme", "gtk-theme"):
+        try:
+            r = subprocess.run(["gsettings", "get", "org.gnome.desktop.interface", key],
+                               capture_output=True, text=True, timeout=2)
+        except (OSError, subprocess.SubprocessError):
+            return False
+        if "dark" in r.stdout.lower():
+            return True
+    return False
+
+
+def apply_theme(root, name):
+    """Colour every ttk widget, and the plain Tk ones (dialogs, text box,
+    file picker) through the option database."""
+    c = THEMES[name]
+    st = ttk.Style(root)
+    try:
+        st.theme_use("clam")
+    except tk.TclError:
+        pass
+    st.configure(".", background=c["bg"], foreground=c["fg"], fieldbackground=c["field"],
+                 bordercolor=c["border"], lightcolor=c["bg"], darkcolor=c["bg"], troughcolor=c["trough"],
+                 selectbackground=c["select"], selectforeground=c["select_fg"], insertcolor=c["fg"],
+                 arrowcolor=c["fg"], focuscolor=c["select"])
+    st.map(".", foreground=[("disabled", c["disabled"])])
+    st.configure("TButton", background=c["button"])
+    st.map("TButton", background=[("disabled", c["bg"]), ("pressed", c["select"]), ("active", c["active"])])
+    for w in ("TCheckbutton", "TRadiobutton"):
+        st.configure(w, indicatorbackground=c["field"], indicatorforeground=c["fg"])
+        st.map(w, background=[("active", c["bg"])],
+               indicatorbackground=[("disabled", c["bg"]), ("pressed", c["active"]), ("selected", c["select"])])
+    st.configure("TEntry", fieldbackground=c["field"], foreground=c["fg"])
+    st.map("TEntry", fieldbackground=[("disabled", c["bg"]), ("readonly", c["bg"])],
+           foreground=[("disabled", c["disabled"])])
+    st.configure("Treeview", background=c["field"], fieldbackground=c["field"], foreground=c["fg"])
+    st.map("Treeview", background=[("selected", c["select"])], foreground=[("selected", c["select_fg"])])
+    st.configure("Treeview.Heading", background=c["heading"], foreground=c["fg"])
+    st.map("Treeview.Heading", background=[("active", c["active"])])
+    st.configure("TScrollbar", background=c["button"], arrowcolor=c["fg"])
+    st.map("TScrollbar", background=[("active", c["active"])])
+    st.configure("TProgressbar", background=c["select"])
+    st.configure("Hint.TLabel", foreground=c["hint"])
+    root.configure(background=c["bg"])
+    for opt, key in (("*Background", "bg"), ("*Foreground", "fg"), ("*selectBackground", "select"),
+                     ("*selectForeground", "select_fg"), ("*insertBackground", "fg"),
+                     ("*Entry.Background", "field"), ("*Text.Background", "field"),
+                     ("*Listbox.Background", "field"), ("*activeBackground", "active"),
+                     ("*activeForeground", "fg"), ("*highlightBackground", "bg")):
+        root.option_add(opt, c[key])
+    return c
+
 
 class App:
     def __init__(self, root):
@@ -31,6 +100,8 @@ class App:
         root.minsize(800, 450)
 
         cfg = self._load_config()
+        self.dark = tk.BooleanVar(value=cfg["dark"] if "dark" in cfg else system_prefers_dark())
+        self.colors = apply_theme(root, "dark" if self.dark.get() else "light")
         self.folder = tk.StringVar(value=cfg.get("folder", ""))
         self.out_dir = tk.StringVar(value=cfg.get("out_dir", ""))
         self.beside = tk.BooleanVar(value=cfg.get("beside", True))
@@ -53,7 +124,7 @@ class App:
             ttk.Label(top, text=label).grid(row=r, column=0, sticky="w", **pad)
             ttk.Entry(top, textvariable=var).grid(row=r, column=1, sticky="ew", **pad)
             ttk.Button(top, text="Browse...", command=browse).grid(row=r, column=2, **pad)
-            ttk.Label(top, text=hint, foreground="#666").grid(row=r, column=3, sticky="w", **pad)
+            ttk.Label(top, text=hint, style="Hint.TLabel").grid(row=r, column=3, sticky="w", **pad)
 
         row(0, ".fuz folder", self.folder, lambda: self._pick_dir(self.folder), "")
         row(1, "Game Data folder", self.data_dir, lambda: self._pick_dir(self.data_dir), "optional: reads the words from the plugins")
@@ -75,7 +146,7 @@ class App:
         ttk.Radiobutton(opts, text="WAV", value="wav", variable=self.fmt, command=self._rescan_targets).pack(side="left", **pad)
         ttk.Checkbutton(opts, text="Subfolders too", variable=self.recursive).pack(side="left", **pad)
         ttk.Checkbutton(opts, text="Convert again if already done", variable=self.overwrite).pack(side="left", **pad)
-        ttk.Checkbutton(opts, text="Leave out repeated lines and <tag> lines", variable=self.leave_out,
+        ttk.Checkbutton(opts, text="Leave out repeats and <tag> lines", variable=self.leave_out,
                         command=self._rescan_targets).pack(side="left", **pad)
         self.convert_sel_button = ttk.Button(opts, text="Convert selected", command=lambda: self.convert(False))
         self.convert_sel_button.pack(side="right", **pad)
@@ -96,8 +167,7 @@ class App:
         self.tree.configure(yscrollcommand=sb.set)
         self.tree.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
-        self.tree.tag_configure("odd", foreground="#a0522d")   # length voicetrain leaves out
-        self.tree.tag_configure("bad", foreground="#b00020")
+        self._tag_colors()
         self.tree.bind("<Double-1>", lambda e: self.play())
         self.tree.bind("<Return>", lambda e: self.edit_text())
         self.tree.bind("<space>", lambda e: self.play())
@@ -109,6 +179,7 @@ class App:
         ttk.Button(bottom, text="Edit words (Enter)", command=self.edit_text).pack(side="left", **pad)
         ttk.Button(bottom, text="Save words", command=self.save_words).pack(side="left", **pad)
         ttk.Button(bottom, text="Open output folder", command=self.open_output).pack(side="left", **pad)
+        ttk.Checkbutton(bottom, text="Dark mode", variable=self.dark, command=self.toggle_dark).pack(side="left", **pad)
         self.progress = ttk.Progressbar(bottom, length=200, mode="determinate")
         self.progress.pack(side="right", **pad)
         ttk.Label(root, textvariable=self.status, padding=(10, 0, 10, 8), anchor="w").pack(fill="x")
@@ -133,9 +204,18 @@ class App:
             CONFIG.write_text(json.dumps({
                 "folder": self.folder.get(), "out_dir": self.out_dir.get(), "beside": self.beside.get(),
                 "data_dir": self.data_dir.get(), "texts": self.texts.get(), "fmt": self.fmt.get(),
-                "recursive": self.recursive.get(), "flat": self.flat.get(), "leave_out": self.leave_out.get()}, indent=1), encoding="utf-8")
+                "recursive": self.recursive.get(), "flat": self.flat.get(), "leave_out": self.leave_out.get(), "dark": self.dark.get()}, indent=1), encoding="utf-8")
         except OSError:
             pass
+
+    def _tag_colors(self):
+        self.tree.tag_configure("odd", foreground=self.colors["odd"])   # length voicetrain leaves out
+        self.tree.tag_configure("bad", foreground=self.colors["bad"])
+
+    def toggle_dark(self):
+        self.colors = apply_theme(self.root, "dark" if self.dark.get() else "light")
+        self._tag_colors()
+        self._save_config()
 
     def close(self):
         self.stop.set()
@@ -374,8 +454,12 @@ class App:
         raw = c.extra.get("raw", "")
         if raw and raw != c.text:
             ttk.Label(win, text=f"The line as written: {raw}", padding=(6, 0), wraplength=600,
-                      foreground="#666").pack(anchor="w")
-        box = tk.Text(win, width=80, height=4, wrap="word")
+                      style="Hint.TLabel").pack(anchor="w")
+        c_ = self.colors
+        win.configure(background=c_["bg"])
+        box = tk.Text(win, width=80, height=4, wrap="word", background=c_["field"], foreground=c_["fg"],
+                      insertbackground=c_["fg"], selectbackground=c_["select"], selectforeground=c_["select_fg"],
+                      highlightbackground=c_["border"], highlightcolor=c_["select"], relief="flat")
         box.insert("1.0", c.text or c.extra.get("raw", ""))
         box.pack(fill="both", expand=True, padx=6)
         box.focus_set()
@@ -412,9 +496,5 @@ class App:
 
 def run():
     root = tk.Tk()
-    try:
-        ttk.Style().theme_use("clam")
-    except tk.TclError:
-        pass
     App(root)
     root.mainloop()
