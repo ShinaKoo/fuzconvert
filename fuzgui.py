@@ -195,7 +195,7 @@ class App:
 
         bottom = ttk.Frame(root, padding=6)
         bottom.pack(fill="x")
-        ttk.Button(bottom, text="Play (double-click)", command=self.play).pack(side="left", **pad)
+        ttk.Button(bottom, text="Play", command=self.play).pack(side="left", **pad)
         ttk.Button(bottom, text="Stop", command=self.stop_playing).pack(side="left", **pad)
         ttk.Button(bottom, text="Edit words (Enter)", command=self.edit_text).pack(side="left", **pad)
         ttk.Button(bottom, text="Save words", command=self.save_words).pack(side="left", **pad)
