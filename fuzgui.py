@@ -122,6 +122,9 @@ class App:
         # ticked: the output folder gets the .fuz folder's subfolders; unticked: one folder, the subfolders in each name
         self.keep_tree = tk.BooleanVar(value=cfg.get("keep_tree", not cfg.get("flat", True)))
         self.overwrite = tk.BooleanVar(value=False)
+        # where the words go: these are used by Save to, by Convert and by an edit
+        self.to_meta = tk.BooleanVar(value=cfg.get("to_meta", True))
+        self.to_txt = tk.BooleanVar(value=cfg.get("to_txt", False))
         self.skip_repeats = tk.BooleanVar(value=cfg.get("skip_repeats", cfg.get("leave_out", True)))
         self.skip_tags = tk.BooleanVar(value=cfg.get("skip_tags", cfg.get("leave_out", True)))
         self.dropped = {}
@@ -198,8 +201,9 @@ class App:
         ttk.Button(bottom, text="Play", command=self.play).pack(side="left", **pad)
         ttk.Button(bottom, text="Stop", command=self.stop_playing).pack(side="left", **pad)
         ttk.Button(bottom, text="Edit words (Enter)", command=self.edit_text).pack(side="left", **pad)
-        ttk.Button(bottom, text="Save to metadata.csv", command=self.save_words).pack(side="left", **pad)
-        ttk.Button(bottom, text="Save as .txt per clip", command=self.save_txt).pack(side="left", **pad)
+        ttk.Button(bottom, text="Save to", command=self.save_words).pack(side="left", **pad)
+        ttk.Checkbutton(bottom, text="metadata.csv", variable=self.to_meta, command=self._save_config).pack(side="left", **pad)
+        ttk.Checkbutton(bottom, text=".txt per clip", variable=self.to_txt, command=self._save_config).pack(side="left", **pad)
         ttk.Button(bottom, text="Open output folder", command=self.open_output).pack(side="left", **pad)
         ttk.Checkbutton(bottom, text="Dark mode", variable=self.dark, command=self.toggle_dark).pack(side="left", **pad)
         self.progress = ttk.Progressbar(bottom, length=200, mode="determinate")
@@ -226,7 +230,8 @@ class App:
             CONFIG.write_text(json.dumps({
                 "folder": self.folder.get(), "out_dir": self.out_dir.get(), "beside": self.beside.get(),
                 "data_dir": self.data_dir.get(), "texts": self.texts.get(), "fmt": self.fmt.get(),
-                "recursive": self.recursive.get(), "keep_tree": self.keep_tree.get(), "skip_repeats": self.skip_repeats.get(), "skip_tags": self.skip_tags.get(), "dark": self.dark.get()}, indent=1), encoding="utf-8")
+                "recursive": self.recursive.get(), "keep_tree": self.keep_tree.get(), "skip_repeats": self.skip_repeats.get(), "skip_tags": self.skip_tags.get(), "dark": self.dark.get(),
+                "to_meta": self.to_meta.get(), "to_txt": self.to_txt.get()}, indent=1), encoding="utf-8")
         except OSError:
             pass
 
@@ -412,13 +417,14 @@ class App:
                 self.status.set("Select the lines to convert first (Ctrl or Shift + click), or use Convert all.")
                 return
         fmt, overwrite = self.fmt.get(), self.overwrite.get()
+        to_meta, to_txt = self.to_meta.get(), self.to_txt.get()
         self.progress.configure(maximum=len(chosen), value=0)
 
         def work():
             self.events.put(("status", f"Converting {len(chosen)} files..."))
             convert_all(chosen, fmt, overwrite, os.cpu_count() or 4, self.tool,
                         on_done=lambda c: self.events.put(("row", c)), should_stop=self.stop.is_set)
-            written = fuzcore.write_metadata(self.clips)
+            saved = self._write_words(self.clips, to_meta, to_txt)
             failed = sum(1 for c in chosen if c.status.startswith("failed"))
             odd = sum(1 for c in chosen if c.seconds and not (fuzcore.MIN_SECONDS <= c.seconds <= fuzcore.MAX_SECONDS))
             no_text = sum(1 for c in chosen if not c.text)
@@ -429,8 +435,8 @@ class App:
                 parts.append(f"{odd} outside {fuzcore.MIN_SECONDS:g}-{fuzcore.MAX_SECONDS:g} s, which voicetrain skips (brown)")
             if no_text:
                 parts.append(f"{no_text} without words, which voicetrain skips")
-            if written:
-                parts.append(f"Words saved to {len(written)} metadata.csv")
+            if saved:
+                parts.append(f"Words saved to {saved}")
             return ". ".join(parts) + "."
 
         self._start(work, "convert")
@@ -497,8 +503,7 @@ class App:
             c.text_from = "edited" if c.text else ""
             self._row(c)
             if c.out.is_file():
-                fuzcore.write_metadata([c])
-                fuzcore.write_txt_files([c], only_existing=True)
+                self._write_words([c], self.to_meta.get(), self.to_txt.get())
             win.destroy()
             return "break"
 
@@ -510,19 +515,29 @@ class App:
         box.bind("<Return>", save)
         win.bind("<Escape>", lambda e: win.destroy())
 
-    def save_words(self):
-        written = fuzcore.write_metadata(self.clips)
-        if written:
-            self.status.set("Saved the words to " + ", ".join(str(m) for m in written))
-        else:
-            self.status.set("Nothing to save yet: the words are saved beside converted files.")
+    @staticmethod
+    def _write_words(clips, to_meta, to_txt):
+        """Write the words in the forms ticked; a description of what was written, or ""."""
+        done = []
+        if to_meta:
+            written = fuzcore.write_metadata(clips)
+            if written:
+                done.append(f"{len(written)} metadata.csv")
+        if to_txt:
+            n = fuzcore.write_txt_files(clips)
+            if n:
+                done.append(f"{n} .txt files")
+        return " and ".join(done)
 
-    def save_txt(self):
-        n = fuzcore.write_txt_files(self.clips)
-        if n:
-            self.status.set(f"Wrote {n} .txt files, one beside each converted clip with its words.")
+    def save_words(self):
+        if not (self.to_meta.get() or self.to_txt.get()):
+            self.status.set("Tick metadata.csv, .txt per clip or both, then Save to.")
+            return
+        saved = self._write_words(self.clips, self.to_meta.get(), self.to_txt.get())
+        if saved:
+            self.status.set(f"Saved the words to {saved}.")
         else:
-            self.status.set("Nothing to save yet: a .txt is written beside each converted clip that has words.")
+            self.status.set("Nothing to save yet: words are saved for converted clips that have words.")
 
     def open_output(self):
         target = self._target_dir() or self.folder.get()
