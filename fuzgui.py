@@ -121,7 +121,8 @@ class App:
         self.recursive = tk.BooleanVar(value=cfg.get("recursive", False))
         self.flat = tk.BooleanVar(value=cfg.get("flat", True))
         self.overwrite = tk.BooleanVar(value=False)
-        self.leave_out = tk.BooleanVar(value=cfg.get("leave_out", True))
+        self.skip_repeats = tk.BooleanVar(value=cfg.get("skip_repeats", cfg.get("leave_out", True)))
+        self.skip_tags = tk.BooleanVar(value=cfg.get("skip_tags", cfg.get("leave_out", True)))
         self.dropped = {}
         self.status = tk.StringVar(value="Pick the folder with the .fuz files, then Scan.")
 
@@ -159,7 +160,9 @@ class App:
         self.fmt_box.bind("<<ComboboxSelected>>", self._pick_format)
         self.fmt_box.pack(side="left", **pad)
         ttk.Checkbutton(opts, text="Overwrite existing converted files", variable=self.overwrite).pack(side="left", **pad)
-        ttk.Checkbutton(opts, text="Leave out repeats and <tag> lines", variable=self.leave_out,
+        ttk.Checkbutton(opts, text="Leave out repeated lines", variable=self.skip_repeats,
+                        command=self._rescan_targets).pack(side="left", **pad)
+        ttk.Checkbutton(opts, text="Leave out <tag> lines", variable=self.skip_tags,
                         command=self._rescan_targets).pack(side="left", **pad)
 
         actions = ttk.Frame(root, padding=(6, 0))
@@ -220,7 +223,7 @@ class App:
             CONFIG.write_text(json.dumps({
                 "folder": self.folder.get(), "out_dir": self.out_dir.get(), "beside": self.beside.get(),
                 "data_dir": self.data_dir.get(), "texts": self.texts.get(), "fmt": self.fmt.get(),
-                "recursive": self.recursive.get(), "flat": self.flat.get(), "leave_out": self.leave_out.get(), "dark": self.dark.get()}, indent=1), encoding="utf-8")
+                "recursive": self.recursive.get(), "flat": self.flat.get(), "skip_repeats": self.skip_repeats.get(), "skip_tags": self.skip_tags.get(), "dark": self.dark.get()}, indent=1), encoding="utf-8")
         except OSError:
             pass
 
@@ -345,7 +348,7 @@ class App:
         self._save_config()
         fmt, recursive, out = self.fmt.get(), self.recursive.get(), self._target_dir()
         flat = bool(out) and self.flat.get()
-        leave_out = self.leave_out.get()
+        skip_repeats, skip_tags = self.skip_repeats.get(), self.skip_tags.get()
         data, texts = self.data_dir.get().strip() or None, self.texts.get().strip() or None
         if data and not Path(data).is_dir():
             messagebox.showwarning("FUZ converter", f"The game Data folder was not found:\n{data}")
@@ -365,8 +368,8 @@ class App:
             dialogue = fuzcore.fill_texts(clips, data, texts, log=lambda m: self.events.put(("status", m)))
             found = len(clips)
             self.dropped = {}
-            if leave_out:
-                clips, self.dropped = fuzcore.leave_out(clips)
+            if skip_repeats or skip_tags:
+                clips, self.dropped = fuzcore.leave_out(clips, skip_repeats, skip_tags)
             done = [c for c in clips if c.out.is_file()]
             for c in done:
                 c.status = "done before"

@@ -6,6 +6,7 @@ With no arguments the window opens. From a terminal:
 
   fuzconvert.py <folder> [--wav] [--out DIR [--flat]] [--recursive] [--overwrite]
                 [--data GAME_DATA] [--texts LIST] [--jobs N]
+                [--keep-repeats] [--keep-tags] [--keep-all]
 
   <folder>      the .fuz files (Sound/Voice/<plugin>/<voice type>/ or a copy of it)
   --wav         16-bit WAV instead of FLAC
@@ -22,9 +23,11 @@ With no arguments the window opens. From a terminal:
                 "plugin | form id | text" lines, as in Dragonborn ReVoiced's
                 dialogue_ref.txt
   --jobs N      conversions at once (default: number of CPUs)
-  --keep-all    also convert lines left out by default: words that repeat
-                another line's, and lines with a <tag> such as <Alias=Player>
-                or only a stage direction
+  --keep-repeats  also convert lines whose words repeat another line's
+                (left out by default; the first one is kept)
+  --keep-tags   also convert lines with a <tag> such as <Alias=Player>, or
+                that are only a stage direction (left out by default)
+  --keep-all    both of the above
 
 The words go into metadata.csv beside the outputs ("file name|text"), which is
 what voicetrain's prepare.py reads.
@@ -75,6 +78,8 @@ def main(argv):
     ap.add_argument("--texts")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--keep-all", action="store_true")
+    ap.add_argument("--keep-repeats", action="store_true")
+    ap.add_argument("--keep-tags", action="store_true")
     a = ap.parse_args(argv)
 
     tool = fuzcore.tools()
@@ -88,10 +93,11 @@ def main(argv):
         sys.exit(f"no .fuz or .xwm files in {a.folder}" + ("" if a.recursive else " (try --recursive)"))
     print(f"{len(clips)} files")
     fuzcore.fill_texts(clips, a.data, a.texts)
-    if not a.keep_all:
-        clips, dropped = fuzcore.leave_out(clips)
+    repeats, tags = not (a.keep_all or a.keep_repeats), not (a.keep_all or a.keep_tags)
+    if repeats or tags:
+        clips, dropped = fuzcore.leave_out(clips, repeats, tags)
         if dropped:
-            print(f"left out: {dropped} (--keep-all converts them too); {len(clips)} to convert")
+            print(f"left out: {dropped} (--keep-repeats, --keep-tags or --keep-all convert them too); {len(clips)} to convert")
 
     done = [0]
 

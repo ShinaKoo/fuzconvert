@@ -117,6 +117,14 @@ class FuzConvert(unittest.TestCase):
                           "--texts", self.root / "s" / "dialogue_ref.txt", "--keep-all")
         self.assertEqual(len(list(out.glob("*.flac"))), 5, r.stdout)
         self.assertNotIn("3dnpc-esp_dbrev_line_0024d48c", self.meta(out))
+        # each half on its own
+        for flag, count in (("--keep-repeats", 4), ("--keep-tags", 4)):
+            sub = self.root / f"dbrev{flag}"
+            r = self.run_tool(self.root / "s" / "DBReV" / "DbRev Test", "--recursive", "--out", sub, "--flat",
+                              "--texts", self.root / "s" / "dialogue_ref.txt", flag)
+            self.assertEqual(len(list(sub.glob("*.flac"))), count, r.stdout)
+        self.assertTrue((self.root / "dbrev--keep-repeats" / "zz_repeats-esp_dbrev_line_00000801.flac").is_file())
+        self.assertTrue((self.root / "dbrev--keep-tags" / "3dnpc-esp_dbrev_line_0024d48c.flac").is_file())
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

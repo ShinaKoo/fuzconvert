@@ -553,19 +553,20 @@ def repeat_key(text):
     return " ".join(t.split()).rstrip(" .!?,;:")
 
 
-def leave_out(clips):
+def leave_out(clips, repeats=True, tags=True):
     """The clips worth listing, and {reason: count} of the rest.
 
-    Left out: lines whose words (cleaned by spoken()) can't be used, that is a
-    <tag> the game fills in or only a stage direction, and lines whose words
-    repeat an earlier line's (the first one, by path, is kept). Clips for
-    which no words were found at all stay, so they can be filled in by hand."""
+    tags: leave out lines whose words (cleaned by spoken()) can't be used,
+    that is a <tag> the game fills in or only a stage direction.
+    repeats: leave out lines whose words repeat an earlier line's (the first
+    one, by path, is kept). Clips for which no words were found at all stay,
+    so they can be filled in by hand."""
     kept, dropped, seen = [], {}, set()
     for c in clips:
         why = None
-        if not c.text and c.text_from.endswith(("has a <tag>", "only a direction")):
+        if tags and not c.text and c.text_from.endswith(("has a <tag>", "only a direction")):
             why = "has a <tag>" if c.text_from.endswith("has a <tag>") else "only a direction"
-        elif c.text:
+        elif repeats and c.text:
             k = repeat_key(c.text)
             if k in seen:
                 why = "repeats another line"
