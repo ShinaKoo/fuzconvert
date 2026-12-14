@@ -10,7 +10,6 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$(mkdir -p "${1:-$ROOT/dist}" && cd "${1:-$ROOT/dist}" && pwd)"
 PY=3.12
-FFMPEG=n7.1                      # BtbN release line; "latest" builds of it
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 cd "$WORK"
@@ -19,7 +18,7 @@ asset() {   # asset <owner/repo> <release tag or "latest"> <name regex> -> downl
     local api="https://api.github.com/repos/$1/releases/latest"
     [ "$2" = latest ] || api="https://api.github.com/repos/$1/releases/tags/$2"
     curl -fsSL ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} "$api" |
-        jq -er --arg re "$3" '[.assets[] | select(.name | test($re))][0].browser_download_url'
+        jq -er --arg re "$3" '[.assets[] | select(.name | test($re))] | sort_by(.name) | last | .browser_download_url'
 }
 
 echo "== Python $PY with tkinter"
@@ -31,8 +30,10 @@ mv squashfs-root AppDir
 rm -f AppDir/*.desktop AppDir/*.png AppDir/*.svg AppDir/.DirIcon AppDir/AppRun
 rm -rf AppDir/usr/share/metainfo
 
-echo "== ffmpeg ($FFMPEG)"
-url="$(asset BtbN/FFmpeg-Builds latest "ffmpeg-$FFMPEG-latest-linux64-gpl-${FFMPEG#n}\\.tar\\.xz$")"
+echo "== ffmpeg (newest BtbN release line, static GPL build)"
+url="$(asset BtbN/FFmpeg-Builds latest '^ffmpeg-n[0-9.]+-latest-linux64-gpl-[0-9.]+\.tar\.xz$' ||
+       asset BtbN/FFmpeg-Builds latest '^ffmpeg-master-latest-linux64-gpl\.tar\.xz$')"
+echo "$url"
 curl -fsSL -o ffmpeg.tar.xz "$url"
 tar -xJf ffmpeg.tar.xz
 for b in ffmpeg ffprobe; do
