@@ -169,15 +169,25 @@ def find_clips(folder, recursive=False, fmt="flac", out_dir=None, flat=False):
     clips = []
     for p in sorted(pattern):
         if p.is_file() and p.suffix.lower() in AUDIO_IN:
-            rel = p.relative_to(folder)
-            if out_dir and flat:
-                out = Path(out_dir) / (flat_name(rel) + "." + fmt)
-            elif out_dir:
-                out = Path(out_dir) / rel.with_suffix("." + fmt)
-            else:
-                out = p.with_suffix("." + fmt)
-            clips.append(Clip(p, out, info=voice_info(p)))
+            clips.append(Clip(p, out_path(p, folder, fmt, out_dir, flat), info=voice_info(p)))
     return clips
+
+
+def out_path(src, folder, fmt="flac", out_dir=None, flat=False):
+    """Where the converted copy of src goes (see find_clips)."""
+    src = Path(src)
+    if not out_dir:
+        return src.with_suffix("." + fmt)
+    rel = src.relative_to(folder)
+    if flat:
+        return Path(out_dir) / (flat_name(rel) + "." + fmt)
+    return Path(out_dir) / rel.with_suffix("." + fmt)
+
+
+def retarget(clips, folder, fmt="flac", out_dir=None, flat=False):
+    """Point clips at the output paths for the current settings."""
+    for c in clips:
+        c.out = out_path(c.src, folder, fmt, out_dir, flat)
 
 
 def read_text_file(path):

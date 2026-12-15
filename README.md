@@ -59,8 +59,8 @@ python3 fuzconvert.py
 4. **Scan** fills the list. Double-click (or Space) plays a line; Enter edits
    its words.
 5. **Convert all** converts every listed line; **Convert selected** only the
-   lines selected (Ctrl or Shift + click). The output goes
-   beside each `.fuz` unless an output folder is set. In an output folder,
+   lines selected (Ctrl or Shift + click). With the **Output folder** left
+   empty, each file goes beside its `.fuz`. In an output folder,
    *Maintain sub-folder structure from .fuz folder* keeps the subfolders;
    unticked, every file goes into that one folder with its subfolders in its
    name, which is what voicetrain wants. Red lines failed; brown
@@ -71,10 +71,10 @@ default), *Light Mode* and *OLED Mode* (a pure black background with dimmer
 colours, for OLED screens).
 
 voicetrain reads the words in either of two forms: `metadata.csv`, or a `.txt`
-with the same name beside each clip. Either one is enough. The two checkboxes
-next to **Save to** (*metadata.csv*, *.txt per clip*) choose which the window
-writes, one at a time (ticking one unticks the other): when converting, when a line's words are edited, and when **Save to**
-is pressed (to write them again, for clips converted earlier). In a terminal,
+with the same name beside each clip. Either one is enough. The drop-down
+next to **Save dialogue to** (*metadata.csv*, *.txt per clip* or *None*) picks
+which the window writes: when converting, when a line's words are edited, and
+when **Save dialogue to** is pressed (to write them again, for clips converted earlier). In a terminal,
 `metadata.csv` is always written and `--txt` adds the `.txt` files.
 
 Settings are kept in `~/.config/fuzconvert.json`.

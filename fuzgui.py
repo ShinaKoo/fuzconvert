@@ -36,6 +36,7 @@ THEMES = {
              "odd": "#b07a40", "bad": "#d04a58"},
 }
 # The looks, as the drop-down shows them
+SAVE_TO = {"meta": "metadata.csv", "txt": ".txt per clip", "none": "None"}
 MODES = {"light": "Light Mode", "dark": "Dark Mode", "oled": "OLED Mode"}
 
 
@@ -92,6 +93,7 @@ class App:
         self.root = root
         self.tool = fuzcore.tools()
         self.clips = []
+        self.scanned_folder = None
         self.events = queue.Queue()
         self.busy = False
         self.stop = threading.Event()
@@ -105,8 +107,8 @@ class App:
         self.mode = cfg.get("mode") if cfg.get("mode") in THEMES else ("light" if cfg.get("dark") is False else "dark")
         self.colors = apply_theme(root, self.mode)
         self.folder = tk.StringVar(value=cfg.get("folder", ""))
-        self.out_dir = tk.StringVar(value=cfg.get("out_dir", ""))
-        self.beside = tk.BooleanVar(value=cfg.get("beside", True))
+        # Empty output folder: beside the .fuz files (an older "beside" tick meant the same)
+        self.out_dir = tk.StringVar(value="" if cfg.get("beside") else cfg.get("out_dir", ""))
         self.data_dir = tk.StringVar(value=cfg.get("data_dir", ""))
         self.texts = tk.StringVar(value=cfg.get("texts", ""))
         self.fmt = tk.StringVar(value=cfg.get("fmt", "flac"))
@@ -114,11 +116,14 @@ class App:
         # ticked: the output folder gets the .fuz folder's subfolders; unticked: one folder, the subfolders in each name
         self.keep_tree = tk.BooleanVar(value=cfg.get("keep_tree", not cfg.get("flat", True)))
         self.overwrite = tk.BooleanVar(value=False)
-        # where the words go: these are used by Save to, by Convert and by an edit
-        self.to_meta = tk.BooleanVar(value=cfg.get("to_meta", True))
-        self.to_txt = tk.BooleanVar(value=cfg.get("to_txt", False))
-        if self.to_meta.get() and self.to_txt.get():   # one form at a time
-            self.to_txt.set(False)
+        # where the words go: these are used by Save dialogue to, by Convert and by an edit
+        # (older settings: the to_meta / to_txt ticks)
+        save_to = cfg.get("save_to")
+        if save_to not in SAVE_TO:
+            save_to = "meta" if cfg.get("to_meta", True) else "txt" if cfg.get("to_txt") else "none"
+        self.save_to = tk.StringVar(value=save_to)
+        self.to_meta = tk.BooleanVar(value=save_to == "meta")
+        self.to_txt = tk.BooleanVar(value=save_to == "txt")
         self.skip_repeats = tk.BooleanVar(value=cfg.get("skip_repeats", cfg.get("leave_out", True)))
         self.skip_tags = tk.BooleanVar(value=cfg.get("skip_tags", cfg.get("leave_out", True)))
         self.dropped = {}
@@ -140,16 +145,11 @@ class App:
         row(1, "Game Data folder", self.data_dir, lambda: self._pick_dir(self.data_dir), "optional: reads the words from the plugins")
         row(2, "Words list", self.texts, self._pick_texts, "optional: e.g. DBReV dialogue_ref.txt")
         ttk.Label(top, text="Output folder").grid(row=3, column=0, sticky="w", **pad)
-        self.out_entry = ttk.Entry(top, textvariable=self.out_dir)
-        self.out_entry.grid(row=3, column=1, sticky="ew", **pad)
-        self.out_button = ttk.Button(top, text="Browse...", command=lambda: self._pick_dir(self.out_dir))
-        self.out_button.grid(row=3, column=2, **pad)
-        out_opts = ttk.Frame(top)
-        out_opts.grid(row=3, column=3, sticky="w")
-        ttk.Checkbutton(out_opts, text="beside the .fuz files", variable=self.beside, command=self._sync_out).pack(side="left", **pad)
-        self.flat_check = ttk.Checkbutton(out_opts, text="Maintain sub-folder structure from .fuz folder",
-                                          variable=self.keep_tree)
-        self.flat_check.pack(side="left", **pad)
+        ttk.Entry(top, textvariable=self.out_dir).grid(row=3, column=1, sticky="ew", **pad)
+        ttk.Button(top, text="Browse...", command=self._pick_out).grid(row=3, column=2, **pad)
+        ttk.Checkbutton(top, text="Maintain sub-folder structure from .fuz folder",
+                        variable=self.keep_tree, command=self._rescan_targets).grid(row=3, column=3, sticky="w", **pad)
+        ttk.Label(top, text="empty: beside the .fuz files", style="Hint.TLabel").grid(row=4, column=1, sticky="w", **pad)
 
         opts = ttk.Frame(root, padding=(6, 0))
         opts.pack(fill="x")
@@ -199,22 +199,18 @@ class App:
         ttk.Button(bottom, text="Play", command=self.play).pack(side="left", **pad)
         ttk.Button(bottom, text="Stop", command=self.stop_playing).pack(side="left", **pad)
         ttk.Button(bottom, text="Edit words (Enter)", command=self.edit_text).pack(side="left", **pad)
-        ttk.Button(bottom, text="Save to", command=self.save_words).pack(side="left", **pad)
-        save_to = ttk.Frame(bottom)
-        save_to.pack(side="left")
-        self.meta_check = ttk.Checkbutton(save_to, text="metadata.csv", variable=self.to_meta,
-                                          command=lambda: self._sync_save_to(self.to_meta))
-        self.meta_check.pack(anchor="w")
-        self.txt_check = ttk.Checkbutton(save_to, text=".txt per clip", variable=self.to_txt,
-                                         command=lambda: self._sync_save_to(self.to_txt))
-        self.txt_check.pack(anchor="w")
-        self._sync_save_to(None, save=False)
-        ttk.Button(bottom, text="Open output folder", command=self.open_output).pack(side="left", **pad)
-        self.progress = ttk.Progressbar(bottom, length=200, mode="determinate")
-        self.progress.pack(side="right", **pad)
+        ttk.Button(bottom, text="Save dialogue to", command=self.save_words).pack(side="left", **pad)
+        self.save_box = ttk.Combobox(bottom, state="readonly", width=12, values=list(SAVE_TO.values()))
+        self.save_box.set(SAVE_TO[self.save_to.get()])
+        self.save_box.bind("<<ComboboxSelected>>", self._pick_save_to)
+        self.save_box.pack(side="left", **pad)
+        right = ttk.Frame(bottom)   # the progress bar, with Open output folder under it
+        right.pack(side="right", anchor="n")
+        self.progress = ttk.Progressbar(right, length=200, mode="determinate")
+        self.progress.pack(side="top", fill="x", padx=4, pady=(0, 4))
+        ttk.Button(right, text="Open output folder", command=self.open_output).pack(side="top", anchor="e", padx=4)
         ttk.Label(root, textvariable=self.status, padding=(10, 0, 10, 8), anchor="w").pack(fill="x")
 
-        self._sync_out()
         missing = [n for n in ("ffmpeg", "ffprobe") if not self.tool[n]]
         if missing:
             self.status.set(f"Not installed: {', '.join(missing)}. Install ffmpeg (sudo apt install ffmpeg) to convert.")
@@ -232,10 +228,10 @@ class App:
         try:
             CONFIG.parent.mkdir(parents=True, exist_ok=True)
             CONFIG.write_text(json.dumps({
-                "folder": self.folder.get(), "out_dir": self.out_dir.get(), "beside": self.beside.get(),
+                "folder": self.folder.get(), "out_dir": self.out_dir.get(),
                 "data_dir": self.data_dir.get(), "texts": self.texts.get(), "fmt": self.fmt.get(),
                 "recursive": self.recursive.get(), "keep_tree": self.keep_tree.get(), "skip_repeats": self.skip_repeats.get(), "skip_tags": self.skip_tags.get(), "mode": self.mode,
-                "to_meta": self.to_meta.get(), "to_txt": self.to_txt.get()}, indent=1), encoding="utf-8")
+                "save_to": self.save_to.get()}, indent=1), encoding="utf-8")
         except OSError:
             pass
 
@@ -245,12 +241,14 @@ class App:
         self.fmt_box.selection_clear()
         self._rescan_targets()
 
-    def _sync_save_to(self, changed, save=True):
-        """One words form at a time: ticking one unticks the other."""
-        if changed is not None and changed.get():
-            (self.to_txt if changed is self.to_meta else self.to_meta).set(False)
-        if save:
-            self._save_config()
+    def _pick_save_to(self, _e=None):
+        label = self.save_box.get()
+        key = next(k for k, v in SAVE_TO.items() if v == label)
+        self.save_to.set(key)
+        self.to_meta.set(key == "meta")
+        self.to_txt.set(key == "txt")
+        self.save_box.selection_clear()
+        self._save_config()
 
     def _tag_colors(self):
         self.tree.tag_configure("odd", foreground=self.colors["odd"])   # length voicetrain leaves out
@@ -274,19 +272,19 @@ class App:
         if d:
             var.set(d)
 
+    def _pick_out(self):
+        before = self.out_dir.get()
+        self._pick_dir(self.out_dir)
+        if self.out_dir.get() != before:
+            self._rescan_targets()
+
     def _pick_texts(self):
         f = filedialog.askopenfilename(filetypes=[("Lists", "*.csv *.tsv *.txt"), ("All files", "*")])
         if f:
             self.texts.set(f)
 
-    def _sync_out(self):
-        state = "disabled" if self.beside.get() else "normal"
-        self.out_entry.configure(state=state)
-        self.out_button.configure(state=state)
-        self.flat_check.configure(state=state)
-
     def _target_dir(self):
-        return None if self.beside.get() or not self.out_dir.get().strip() else self.out_dir.get().strip()
+        return self.out_dir.get().strip() or None
 
     # -------------------------------------------------------------- the list
     def _row(self, c):
@@ -400,6 +398,7 @@ class App:
                     for c, s in zip(done, pool.map(lambda c: fuzcore.duration(c.out, self.tool["ffprobe"]), done)):
                         c.seconds = s
             self.clips = clips
+            self.scanned_folder = folder
             self.events.put(("rows", None))
             with_text = sum(1 for c in clips if c.text)
             msg = f"{len(clips)} files listed, {with_text} with words."
@@ -431,6 +430,9 @@ class App:
                 return
         fmt, overwrite = self.fmt.get(), self.overwrite.get()
         to_meta, to_txt = self.to_meta.get(), self.to_txt.get()
+        # Output settings may have changed since the scan; use the ones shown now.
+        out = self._target_dir()
+        fuzcore.retarget(self.clips, self.scanned_folder, fmt, out, bool(out) and not self.keep_tree.get())
         self.progress.configure(maximum=len(chosen), value=0)
 
         def work():
@@ -544,7 +546,7 @@ class App:
 
     def save_words(self):
         if not (self.to_meta.get() or self.to_txt.get()):
-            self.status.set("Tick metadata.csv or .txt per clip, then Save to.")
+            self.status.set("Pick metadata.csv or .txt per clip beside Save dialogue to first.")
             return
         saved = self._write_words(self.clips, self.to_meta.get(), self.to_txt.get())
         if saved:
