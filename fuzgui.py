@@ -196,11 +196,12 @@ class App:
 
         bottom = ttk.Frame(root, padding=6)
         bottom.pack(fill="x")
-        ttk.Button(bottom, text="Play", command=self.play).pack(side="left", **pad)
-        ttk.Button(bottom, text="Stop", command=self.stop_playing).pack(side="left", **pad)
-        ttk.Button(bottom, text="Edit words (Enter)", command=self.edit_text).pack(side="left", **pad)
+        # anchored to the bottom so the buttons and the drop-down line up
+        ttk.Button(bottom, text="Play", command=self.play).pack(side="left", anchor="s", **pad)
+        ttk.Button(bottom, text="Stop", command=self.stop_playing).pack(side="left", anchor="s", **pad)
+        ttk.Button(bottom, text="Edit words (Enter)", command=self.edit_text).pack(side="left", anchor="s", **pad)
         save = ttk.Frame(bottom)    # where the words go while converting
-        save.pack(side="left", padx=4)
+        save.pack(side="left", anchor="s", **pad)
         ttk.Label(save, text="Save dialogue to").pack(side="top", anchor="w")
         self.save_box = ttk.Combobox(save, state="readonly", width=12, values=list(SAVE_TO.values()))
         self.save_box.set(SAVE_TO[self.save_to.get()])
