@@ -14,16 +14,21 @@ pip unless the game's string tables have to be read out of a compressed BSA
 
 ## AppImage: one file, nothing to install
 
-`fuzconvert-x86_64.AppImage` holds its own Python (with tkinter), ffmpeg and
-lz4, so it runs on most x86_64 Linux systems as it is, distrobox or not.
-Download it from the [latest release](https://github.com/ShinaKoo/fuzconvert/releases/tag/latest)
-(rebuilt from `main` on every change), then:
+`fuzconvert-<version>-x86_64.AppImage` holds its own Python (with tkinter),
+ffmpeg and lz4, so it runs on most x86_64 Linux systems as it is, distrobox or
+not. Download it from the newest of the [releases](https://github.com/ShinaKoo/fuzconvert/releases),
+then (0.0.4 as an example):
 
 ```
-chmod +x fuzconvert-x86_64.AppImage
-./fuzconvert-x86_64.AppImage                # the window
-./fuzconvert-x86_64.AppImage --help         # the terminal tool, same options
+chmod +x fuzconvert-0.0.4-x86_64.AppImage
+./fuzconvert-0.0.4-x86_64.AppImage          # the window
+./fuzconvert-0.0.4-x86_64.AppImage --help   # the terminal tool, same options
 ```
+
+Every merge to `main` makes a release with the next version, adding 1 to the
+last number (0.0.3 → 0.0.4). To move the first or second number, push a tag
+such as `0.1.0` (or create a release with that tag): its AppImage is built and
+added to it, and the merges after it count on from there.
 
 If it says FUSE is missing, run it with `--appimage-extract-and-run` added, or
 install `libfuse2` (`fuse2` on some systems). To build it yourself:
