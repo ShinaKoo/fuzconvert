@@ -59,8 +59,8 @@ python3 fuzconvert.py
 4. **Scan** fills the list. Double-click (or Space) plays a line; Enter edits
    its words.
 5. **Convert all** converts every listed line; **Convert selected** only the
-   lines selected (Ctrl or Shift + click). The output goes
-   beside each `.fuz` unless an output folder is set. In an output folder,
+   lines selected (Ctrl or Shift + click). With the **Output folder** left
+   empty, each file goes beside its `.fuz`. In an output folder,
    *Maintain sub-folder structure from .fuz folder* keeps the subfolders;
    unticked, every file goes into that one folder with its subfolders in its
    name, which is what voicetrain wants. Red lines failed; brown

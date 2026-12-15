@@ -106,8 +106,8 @@ class App:
         self.mode = cfg.get("mode") if cfg.get("mode") in THEMES else ("light" if cfg.get("dark") is False else "dark")
         self.colors = apply_theme(root, self.mode)
         self.folder = tk.StringVar(value=cfg.get("folder", ""))
-        self.out_dir = tk.StringVar(value=cfg.get("out_dir", ""))
-        self.beside = tk.BooleanVar(value=cfg.get("beside", True))
+        # Empty output folder: beside the .fuz files (an older "beside" tick meant the same)
+        self.out_dir = tk.StringVar(value="" if cfg.get("beside") else cfg.get("out_dir", ""))
         self.data_dir = tk.StringVar(value=cfg.get("data_dir", ""))
         self.texts = tk.StringVar(value=cfg.get("texts", ""))
         self.fmt = tk.StringVar(value=cfg.get("fmt", "flac"))
@@ -141,17 +141,11 @@ class App:
         row(1, "Game Data folder", self.data_dir, lambda: self._pick_dir(self.data_dir), "optional: reads the words from the plugins")
         row(2, "Words list", self.texts, self._pick_texts, "optional: e.g. DBReV dialogue_ref.txt")
         ttk.Label(top, text="Output folder").grid(row=3, column=0, sticky="w", **pad)
-        self.out_entry = ttk.Entry(top, textvariable=self.out_dir)
-        self.out_entry.grid(row=3, column=1, sticky="ew", **pad)
-        self.out_button = ttk.Button(top, text="Browse...", command=lambda: self._pick_dir(self.out_dir))
-        self.out_button.grid(row=3, column=2, **pad)
-        out_opts = ttk.Frame(top)
-        out_opts.grid(row=3, column=3, sticky="w")
-        ttk.Checkbutton(out_opts, text="beside the .fuz files", variable=self.beside,
-                        command=lambda: (self._sync_out(), self._rescan_targets())).pack(side="left", **pad)
-        self.flat_check = ttk.Checkbutton(out_opts, text="Maintain sub-folder structure from .fuz folder",
-                                          variable=self.keep_tree, command=self._rescan_targets)
-        self.flat_check.pack(side="left", **pad)
+        ttk.Entry(top, textvariable=self.out_dir).grid(row=3, column=1, sticky="ew", **pad)
+        ttk.Button(top, text="Browse...", command=self._pick_out).grid(row=3, column=2, **pad)
+        ttk.Checkbutton(top, text="Maintain sub-folder structure from .fuz folder",
+                        variable=self.keep_tree, command=self._rescan_targets).grid(row=3, column=3, sticky="w", **pad)
+        ttk.Label(top, text="empty: beside the .fuz files", style="Hint.TLabel").grid(row=4, column=1, sticky="w", **pad)
 
         opts = ttk.Frame(root, padding=(6, 0))
         opts.pack(fill="x")
@@ -216,7 +210,6 @@ class App:
         self.progress.pack(side="right", **pad)
         ttk.Label(root, textvariable=self.status, padding=(10, 0, 10, 8), anchor="w").pack(fill="x")
 
-        self._sync_out()
         missing = [n for n in ("ffmpeg", "ffprobe") if not self.tool[n]]
         if missing:
             self.status.set(f"Not installed: {', '.join(missing)}. Install ffmpeg (sudo apt install ffmpeg) to convert.")
@@ -234,7 +227,7 @@ class App:
         try:
             CONFIG.parent.mkdir(parents=True, exist_ok=True)
             CONFIG.write_text(json.dumps({
-                "folder": self.folder.get(), "out_dir": self.out_dir.get(), "beside": self.beside.get(),
+                "folder": self.folder.get(), "out_dir": self.out_dir.get(),
                 "data_dir": self.data_dir.get(), "texts": self.texts.get(), "fmt": self.fmt.get(),
                 "recursive": self.recursive.get(), "keep_tree": self.keep_tree.get(), "skip_repeats": self.skip_repeats.get(), "skip_tags": self.skip_tags.get(), "mode": self.mode,
                 "to_meta": self.to_meta.get(), "to_txt": self.to_txt.get()}, indent=1), encoding="utf-8")
@@ -276,19 +269,19 @@ class App:
         if d:
             var.set(d)
 
+    def _pick_out(self):
+        before = self.out_dir.get()
+        self._pick_dir(self.out_dir)
+        if self.out_dir.get() != before:
+            self._rescan_targets()
+
     def _pick_texts(self):
         f = filedialog.askopenfilename(filetypes=[("Lists", "*.csv *.tsv *.txt"), ("All files", "*")])
         if f:
             self.texts.set(f)
 
-    def _sync_out(self):
-        state = "disabled" if self.beside.get() else "normal"
-        self.out_entry.configure(state=state)
-        self.out_button.configure(state=state)
-        self.flat_check.configure(state=state)
-
     def _target_dir(self):
-        return None if self.beside.get() or not self.out_dir.get().strip() else self.out_dir.get().strip()
+        return self.out_dir.get().strip() or None
 
     # -------------------------------------------------------------- the list
     def _row(self, c):
