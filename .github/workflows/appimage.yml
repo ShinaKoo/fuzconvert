@@ -14,7 +14,7 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Tools for the build and the checks
         run: sudo apt-get update -q && sudo apt-get install -y -q jq xvfb ffmpeg librsvg2-bin
@@ -41,10 +41,10 @@ jobs:
           XDG_CONFIG_HOME=/tmp/cfg timeout 15 xvfb-run -a sh -c \
             'dist/fuzconvert-x86_64.AppImage & pid=$!; sleep 6; kill -0 $pid && kill $pid'
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: fuzconvert-x86_64.AppImage
           path: dist/fuzconvert-x86_64.AppImage
+          archive: false   # download the AppImage itself, not a zip
 
       - name: Publish on the "latest" release (main) or the tag's release
         if: github.event_name == 'push'
