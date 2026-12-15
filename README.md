@@ -55,7 +55,7 @@ python3 fuzconvert.py
    `Sound/Voice` tree.
 2. **Game Data folder** (optional): the words of each line are read from the
    plugins there (see below).
-3. **Words list** (optional): your own list instead.
+3. **Subtitles list** (optional): your own list instead.
 4. **Scan** fills the list. Double-click (or Space) plays a line; Enter edits
    its words.
 5. **Convert all** converts every listed line; **Convert selected** only the
@@ -91,7 +91,7 @@ file name.
 
 1. **.fuz folder**: the pack's folder, e.g. `Sound/DBReV/<pack>`, with
    *Read sub-folders* ticked.
-2. **Words list**: the pack's `dialogue_ref.txt`.
+2. **Subtitles list**: the pack's `dialogue_ref.txt`.
 3. **Output folder**: an empty folder, with *Maintain sub-folder structure
    from .fuz folder* unticked. Every clip lands there, named after its plugin and form id
    (`3dnpc-esp_dbrev_line_000884ad.flac`), with one `metadata.csv` for all.
@@ -137,7 +137,7 @@ For each file, the first of these that has them:
 
 1. a `.txt` file with the same name beside the `.fuz`
 2. a `metadata.csv` already beside the output (so edits are kept)
-3. the words list: one line per clip, `name|text` (or tab- or comma-separated),
+3. the subtitles list: one line per clip, `name|text` (or tab- or comma-separated),
    where `name` is the file name or the line's form id (`000A1B2C_1` or
    `000A1B2C`); or `plugin | form id | text` (DBReV's `dialogue_ref.txt`),
    matched to the plugin folder and form id of each file
