@@ -177,11 +177,10 @@ class App:
         ttk.Checkbutton(checks, text="Exclude <tag> lines", variable=self.skip_tags,
                         command=self._rescan_targets).pack(anchor="w")
         ttk.Checkbutton(checks, text="Keep lip-sync (.lip)", variable=self.keep_lip).pack(anchor="w")
-        # the two drop-downs on one line; the mode one has an empty label over it
-        # so it lines up with Group by, whose label is above it
+        # Group by and Theme: labels above, the two drop-downs on one line
         mode = ttk.Frame(actions)
         mode.pack(side="right", **pad)
-        ttk.Label(mode, text=" ").pack(side="top", anchor="w")
+        ttk.Label(mode, text="Theme").pack(side="top", anchor="w")
         self.mode_box = ttk.Combobox(mode, state="readonly", width=12, values=list(MODES.values()))
         self.mode_box.set(MODES[self.mode])
         self.mode_box.bind("<<ComboboxSelected>>", self._pick_mode)

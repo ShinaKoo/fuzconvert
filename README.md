@@ -66,7 +66,7 @@ python3 fuzconvert.py
    name, which is what voicetrain wants. Red lines failed; brown
    ones are shorter than 1.5 s or longer than 12 s, which voicetrain leaves out.
 
-The drop-down on the right of the Scan row switches between *Dark Mode* (the
+The **Theme** drop-down on the right of the Scan row switches between *Dark Mode* (the
 default), *Light Mode* and *OLED Mode* (a pure black background with dimmer
 colours, for OLED screens).
 
