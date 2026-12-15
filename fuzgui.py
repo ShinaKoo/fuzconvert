@@ -151,19 +151,6 @@ class App:
                         variable=self.keep_tree, command=self._rescan_targets).grid(row=3, column=3, sticky="w", **pad)
         ttk.Label(top, text="empty: beside the .fuz files", style="Hint.TLabel").grid(row=4, column=1, sticky="w", **pad)
 
-        opts = ttk.Frame(root, padding=(6, 0))
-        opts.pack(fill="x")
-        ttk.Label(opts, text="Format").pack(side="left", **pad)
-        self.fmt_box = ttk.Combobox(opts, state="readonly", width=12, values=list(FORMATS.values()))
-        self.fmt_box.set(FORMATS.get(self.fmt.get(), FORMATS["flac"]))
-        self.fmt_box.bind("<<ComboboxSelected>>", self._pick_format)
-        self.fmt_box.pack(side="left", **pad)
-        ttk.Checkbutton(opts, text="Overwrite existing converted files", variable=self.overwrite).pack(side="left", **pad)
-        ttk.Checkbutton(opts, text="Exclude repeated lines", variable=self.skip_repeats,
-                        command=self._rescan_targets).pack(side="left", **pad)
-        ttk.Checkbutton(opts, text="Exclude <tag> lines", variable=self.skip_tags,
-                        command=self._rescan_targets).pack(side="left", **pad)
-
         actions = ttk.Frame(root, padding=(6, 0))
         actions.pack(fill="x")
         self.scan_button = ttk.Button(actions, text="Scan", command=self.scan)
@@ -172,6 +159,18 @@ class App:
         self.convert_button.pack(side="left", **pad)
         self.convert_sel_button = ttk.Button(actions, text="Convert selected", command=lambda: self.convert(False))
         self.convert_sel_button.pack(side="left", **pad)
+        checks = ttk.Frame(actions)   # stacked, to keep the row short
+        checks.pack(side="left", padx=(12, 4))
+        ttk.Checkbutton(checks, text="Overwrite existing converted files", variable=self.overwrite).pack(anchor="w")
+        ttk.Checkbutton(checks, text="Exclude repeated lines", variable=self.skip_repeats,
+                        command=self._rescan_targets).pack(anchor="w")
+        ttk.Checkbutton(checks, text="Exclude <tag> lines", variable=self.skip_tags,
+                        command=self._rescan_targets).pack(anchor="w")
+        ttk.Label(actions, text="Format").pack(side="left", padx=(12, 4))
+        self.fmt_box = ttk.Combobox(actions, state="readonly", width=12, values=list(FORMATS.values()))
+        self.fmt_box.set(FORMATS.get(self.fmt.get(), FORMATS["flac"]))
+        self.fmt_box.bind("<<ComboboxSelected>>", self._pick_format)
+        self.fmt_box.pack(side="left", **pad)
         self.mode_box = ttk.Combobox(actions, state="readonly", width=12, values=list(MODES.values()))
         self.mode_box.set(MODES[self.mode])
         self.mode_box.bind("<<ComboboxSelected>>", self._pick_mode)
