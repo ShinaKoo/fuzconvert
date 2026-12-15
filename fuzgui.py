@@ -177,16 +177,22 @@ class App:
         ttk.Checkbutton(checks, text="Exclude <tag> lines", variable=self.skip_tags,
                         command=self._rescan_targets).pack(anchor="w")
         ttk.Checkbutton(checks, text="Keep lip-sync (.lip)", variable=self.keep_lip).pack(anchor="w")
-        self.mode_box = ttk.Combobox(actions, state="readonly", width=12, values=list(MODES.values()))
+        # the two drop-downs on one line; the mode one has an empty label over it
+        # so it lines up with Group by, whose label is above it
+        mode = ttk.Frame(actions)
+        mode.pack(side="right", **pad)
+        ttk.Label(mode, text=" ").pack(side="top", anchor="w")
+        self.mode_box = ttk.Combobox(mode, state="readonly", width=12, values=list(MODES.values()))
         self.mode_box.set(MODES[self.mode])
         self.mode_box.bind("<<ComboboxSelected>>", self._pick_mode)
-        self.mode_box.pack(side="right", **pad)
-        # on the same line as the mode drop-down, its label on the left
-        self.group_box = ttk.Combobox(actions, state="readonly", width=12, values=list(GROUPS.values()))
+        self.mode_box.pack(side="top", anchor="w")
+        group = ttk.Frame(actions)
+        group.pack(side="right", padx=(12, 4), pady=3)
+        ttk.Label(group, text="Group by").pack(side="top", anchor="w")
+        self.group_box = ttk.Combobox(group, state="readonly", width=12, values=list(GROUPS.values()))
         self.group_box.set(GROUPS[self.group])
         self.group_box.bind("<<ComboboxSelected>>", self._pick_group)
-        self.group_box.pack(side="right", padx=(4, 12))
-        ttk.Label(actions, text="Group by").pack(side="right", padx=(12, 0))
+        self.group_box.pack(side="top", anchor="w")
 
         mid = ttk.Frame(root, padding=6)
         mid.pack(fill="both", expand=True)
