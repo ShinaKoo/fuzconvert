@@ -71,10 +71,10 @@ default), *Light Mode* and *OLED Mode* (a pure black background with dimmer
 colours, for OLED screens).
 
 voicetrain reads the words in either of two forms: `metadata.csv`, or a `.txt`
-with the same name beside each clip. Either one is enough. The two checkboxes
-next to **Save to** (*metadata.csv*, *.txt per clip*) choose which the window
-writes, one at a time (ticking one unticks the other): when converting, when a line's words are edited, and when **Save to**
-is pressed (to write them again, for clips converted earlier). In a terminal,
+with the same name beside each clip. Either one is enough. The drop-down
+next to **Save dialogue to** (*metadata.csv*, *.txt per clip* or *None*) picks
+which the window writes: when converting, when a line's words are edited, and
+when **Save dialogue to** is pressed (to write them again, for clips converted earlier). In a terminal,
 `metadata.csv` is always written and `--txt` adds the `.txt` files.
 
 Settings are kept in `~/.config/fuzconvert.json`.

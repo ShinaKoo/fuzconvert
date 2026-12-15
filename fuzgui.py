@@ -36,6 +36,7 @@ THEMES = {
              "odd": "#b07a40", "bad": "#d04a58"},
 }
 # The looks, as the drop-down shows them
+SAVE_TO = {"meta": "metadata.csv", "txt": ".txt per clip", "none": "None"}
 MODES = {"light": "Light Mode", "dark": "Dark Mode", "oled": "OLED Mode"}
 
 
@@ -115,11 +116,14 @@ class App:
         # ticked: the output folder gets the .fuz folder's subfolders; unticked: one folder, the subfolders in each name
         self.keep_tree = tk.BooleanVar(value=cfg.get("keep_tree", not cfg.get("flat", True)))
         self.overwrite = tk.BooleanVar(value=False)
-        # where the words go: these are used by Save to, by Convert and by an edit
-        self.to_meta = tk.BooleanVar(value=cfg.get("to_meta", True))
-        self.to_txt = tk.BooleanVar(value=cfg.get("to_txt", False))
-        if self.to_meta.get() and self.to_txt.get():   # one form at a time
-            self.to_txt.set(False)
+        # where the words go: these are used by Save dialogue to, by Convert and by an edit
+        # (older settings: the to_meta / to_txt ticks)
+        save_to = cfg.get("save_to")
+        if save_to not in SAVE_TO:
+            save_to = "meta" if cfg.get("to_meta", True) else "txt" if cfg.get("to_txt") else "none"
+        self.save_to = tk.StringVar(value=save_to)
+        self.to_meta = tk.BooleanVar(value=save_to == "meta")
+        self.to_txt = tk.BooleanVar(value=save_to == "txt")
         self.skip_repeats = tk.BooleanVar(value=cfg.get("skip_repeats", cfg.get("leave_out", True)))
         self.skip_tags = tk.BooleanVar(value=cfg.get("skip_tags", cfg.get("leave_out", True)))
         self.dropped = {}
@@ -195,16 +199,11 @@ class App:
         ttk.Button(bottom, text="Play", command=self.play).pack(side="left", **pad)
         ttk.Button(bottom, text="Stop", command=self.stop_playing).pack(side="left", **pad)
         ttk.Button(bottom, text="Edit words (Enter)", command=self.edit_text).pack(side="left", **pad)
-        ttk.Button(bottom, text="Save to", command=self.save_words).pack(side="left", **pad)
-        save_to = ttk.Frame(bottom)
-        save_to.pack(side="left")
-        self.meta_check = ttk.Checkbutton(save_to, text="metadata.csv", variable=self.to_meta,
-                                          command=lambda: self._sync_save_to(self.to_meta))
-        self.meta_check.pack(anchor="w")
-        self.txt_check = ttk.Checkbutton(save_to, text=".txt per clip", variable=self.to_txt,
-                                         command=lambda: self._sync_save_to(self.to_txt))
-        self.txt_check.pack(anchor="w")
-        self._sync_save_to(None, save=False)
+        ttk.Button(bottom, text="Save dialogue to", command=self.save_words).pack(side="left", **pad)
+        self.save_box = ttk.Combobox(bottom, state="readonly", width=12, values=list(SAVE_TO.values()))
+        self.save_box.set(SAVE_TO[self.save_to.get()])
+        self.save_box.bind("<<ComboboxSelected>>", self._pick_save_to)
+        self.save_box.pack(side="left", **pad)
         ttk.Button(bottom, text="Open output folder", command=self.open_output).pack(side="left", **pad)
         self.progress = ttk.Progressbar(bottom, length=200, mode="determinate")
         self.progress.pack(side="right", **pad)
@@ -230,7 +229,7 @@ class App:
                 "folder": self.folder.get(), "out_dir": self.out_dir.get(),
                 "data_dir": self.data_dir.get(), "texts": self.texts.get(), "fmt": self.fmt.get(),
                 "recursive": self.recursive.get(), "keep_tree": self.keep_tree.get(), "skip_repeats": self.skip_repeats.get(), "skip_tags": self.skip_tags.get(), "mode": self.mode,
-                "to_meta": self.to_meta.get(), "to_txt": self.to_txt.get()}, indent=1), encoding="utf-8")
+                "save_to": self.save_to.get()}, indent=1), encoding="utf-8")
         except OSError:
             pass
 
@@ -240,12 +239,14 @@ class App:
         self.fmt_box.selection_clear()
         self._rescan_targets()
 
-    def _sync_save_to(self, changed, save=True):
-        """One words form at a time: ticking one unticks the other."""
-        if changed is not None and changed.get():
-            (self.to_txt if changed is self.to_meta else self.to_meta).set(False)
-        if save:
-            self._save_config()
+    def _pick_save_to(self, _e=None):
+        label = self.save_box.get()
+        key = next(k for k, v in SAVE_TO.items() if v == label)
+        self.save_to.set(key)
+        self.to_meta.set(key == "meta")
+        self.to_txt.set(key == "txt")
+        self.save_box.selection_clear()
+        self._save_config()
 
     def _tag_colors(self):
         self.tree.tag_configure("odd", foreground=self.colors["odd"])   # length voicetrain leaves out
@@ -543,7 +544,7 @@ class App:
 
     def save_words(self):
         if not (self.to_meta.get() or self.to_txt.get()):
-            self.status.set("Tick metadata.csv or .txt per clip, then Save to.")
+            self.status.set("Pick metadata.csv or .txt per clip beside Save dialogue to first.")
             return
         saved = self._write_words(self.clips, self.to_meta.get(), self.to_txt.get())
         if saved:
