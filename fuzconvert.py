@@ -4,17 +4,19 @@ for voicetrain.
 
 With no arguments the window opens. From a terminal:
 
-  fuzconvert.py <folder> [--wav] [--out DIR [--flat]] [--recursive] [--overwrite]
+  fuzconvert.py <folder> [--wav] [--out DIR] [--flat] [--recursive] [--bsa] [--overwrite]
                 [--data GAME_DATA] [--texts LIST] [--jobs N]
                 [--keep-repeats] [--keep-tags] [--keep-all] [--txt]
 
   <folder>      the .fuz files (Sound/Voice/<plugin>/<voice type>/ or a copy of it)
   --wav         16-bit WAV instead of FLAC
   --out DIR     write there (same subfolders) instead of beside each .fuz
-  --flat        with --out: everything in that one folder, the subfolders put
-                in the file name (3dnpc-esp_dbrev_line_000884ad.flac), with one
-                metadata.csv: the clips folder voicetrain wants
+  --flat        with --out (or --bsa): everything in one folder, the subfolders
+                put in the file name (3dnpc-esp_dbrev_line_000884ad.flac), with
+                one metadata.csv: the clips folder voicetrain wants
   --recursive   take the subfolders too
+  --bsa         also the .fuz files inside the .bsa archives there. Those go in
+                a folder named after the archive: beside it, or in --out
   --overwrite   convert again when the output is already there
   --data DIR    the game's Data folder: the words of each line are read from
                 its plugins and string tables
@@ -54,7 +56,7 @@ def convert_all(clips, fmt, overwrite, jobs, tool, on_done=None, should_stop=lam
             c.status = "kept"
         else:
             try:
-                used = fuzcore.convert(c.src, c.out, fmt, tool)
+                used = fuzcore.convert(fuzcore.source(c), c.out, fmt, tool)
                 c.status = "converted" if used == "ffmpeg" else "converted (vgmstream)"
             except (fuzcore.FuzError, OSError) as e:
                 c.status = f"failed: {e}"
@@ -75,6 +77,7 @@ def main(argv):
     ap.add_argument("--out")
     ap.add_argument("--flat", action="store_true")
     ap.add_argument("--recursive", action="store_true")
+    ap.add_argument("--bsa", action="store_true")
     ap.add_argument("--overwrite", action="store_true")
     ap.add_argument("--data")
     ap.add_argument("--texts")
@@ -89,9 +92,9 @@ def main(argv):
     if not tool["ffmpeg"]:
         sys.exit("ffmpeg is not installed (sudo apt install ffmpeg)")
     fmt = "wav" if a.wav else "flac"
-    if a.flat and not a.out:
-        sys.exit("--flat needs --out")
-    clips = fuzcore.find_clips(a.folder, a.recursive, fmt, a.out, a.flat)
+    if a.flat and not (a.out or a.bsa):
+        sys.exit("--flat needs --out (or --bsa)")
+    clips = fuzcore.find_clips(a.folder, a.recursive, fmt, a.out, a.flat, a.bsa)
     if not clips:
         sys.exit(f"no .fuz or .xwm files in {a.folder}" + ("" if a.recursive else " (try --recursive)"))
     print(f"{len(clips)} files")

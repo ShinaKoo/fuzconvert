@@ -14,6 +14,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 
@@ -99,6 +100,33 @@ def strings_file(entries):
     return struct.pack("<II", len(entries), len(blob)) + directory + blob
 
 
+def bsa(path, files, version=105, compress=False):
+    """A Skyrim archive holding files {"folder\\name": bytes}; version 105 (SE)
+    or 104 (Oldrim, zlib). Only what fuzcore reads is filled in (no hashes)."""
+    folders = {}
+    for name, data in files.items():
+        folder, _, base = name.lower().rpartition("\\")
+        folders.setdefault(folder, []).append((base, data))
+    flags = 0x3 | (0x4 if compress else 0)
+    names = b"".join(base.encode() + b"\0" for f in folders.values() for base, _d in f)
+    rec = 24 if version == 105 else 16
+    head = 36 + rec * len(folders) + sum(len(f) + 2 + 16 * len(v) for f, v in folders.items()) + len(names)
+    blobs, offset, entries = [], head, b""
+    for folder, items in folders.items():
+        entries += bytes([len(folder) + 1]) + folder.encode() + b"\0"
+        for _base, data in items:
+            blob = struct.pack("<I", len(data)) + zlib.compress(data) if compress else data
+            entries += struct.pack("<QII", 0, len(blob), offset)
+            blobs.append(blob)
+            offset += len(blob)
+    records = b"".join(struct.pack("<QIIQ", 0, len(v), 0, 0) if version == 105 else struct.pack("<QII", 0, len(v), 0)
+                       for v in folders.values())
+    header = struct.pack("<4sIIIIIIII", b"BSA\0", version, 36, flags, len(folders), len(files),
+                         sum(len(f) + 1 for f in folders), len(names), 0)
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_bytes(header + records + entries + names + b"".join(blobs))
+
+
 def main(out):
     out = Path(out)
     data = out / "Data"
@@ -142,6 +170,15 @@ def main(out):
         (folder / f"dbrev_line_{form:08x}.fuz").write_bytes(fuz(xwma(2.0, 400 + 50 * i)))
     (out / "dialogue_ref.txt").write_text("".join(f"{p} | {form:08X} | {raw}\n" for p, form, raw, _s in ref), encoding="utf-8")
     (out / "dbrev_expected.tsv").write_text("".join(f"{p.lower()}|{form:08x}\t{s}\n" for p, form, _r, s in ref), encoding="utf-8")
+    # the same pack in a .bsa (SE), and an Oldrim one (104, zlib) with one NPC line
+    packed = {}
+    for i, (p, form, _raw, _said) in enumerate(ref):
+        packed[f"sound\\dbrev\\dbrev test\\{p.lower()}\\dbrev_line_{form:08x}.fuz"] = fuz(xwma(2.0, 400 + 50 * i))
+    bsa(out / "Archives" / "DbRev Packed.bsa", packed)
+    bsa(out / "Archives" / "Old Pack.bsa",
+        {"sound\\voice\\skyrim.esm\\malenord\\TestQuest_TestTopic_000A1B2C_1.fuz": fuz(xwma(1.8, 300))},
+        version=104, compress=True)
+    (out / "Archives" / "not an archive.bsa").write_bytes(b"nonsense")
     # one broken file, to see it reported rather than stop the run
     (data / "Sound" / "Voice" / "Skyrim.esm" / "MaleNord" / "Broken_File_000A1B2E_1.fuz").write_bytes(b"FUZE" + bytes(20))
     (out / "expected.tsv").write_text("\n".join(expected) + "\n", encoding="utf-8")

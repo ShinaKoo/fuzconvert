@@ -129,5 +129,32 @@ class FuzConvert(unittest.TestCase):
         self.assertTrue((self.root / "dbrev--keep-repeats" / "zz_repeats-esp_dbrev_line_00000801.flac").is_file())
         self.assertTrue((self.root / "dbrev--keep-tags" / "3dnpc-esp_dbrev_line_0024d48c.flac").is_file())
 
+    def test_bsa(self):
+        arch = self.root / "s" / "Archives"
+        ref = self.root / "s" / "dialogue_ref.txt"
+        # without --bsa the archives are not read
+        r = self.run_tool(arch, "--texts", ref)
+        self.assertNotEqual(r.returncode, 0)
+        # default: a folder named after each archive, beside it; --flat: one folder
+        r = self.run_tool(arch, "--bsa", "--flat", "--texts", ref)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("Skipped not an archive.bsa", r.stdout + r.stderr)
+        packed = arch / "DbRev Packed"
+        self.assertEqual(sorted(p.name for p in packed.glob("*.flac")), [
+            "3dnpc-esp_dbrev_line_000884ad.flac",
+            "3dnpc_text_fixes-esp_dbrev_line_000884ad.flac", "skyrim-esm_dbrev_line_000ac985.flac"])
+        words = self.meta(packed)
+        self.assertEqual(words["skyrim-esm_dbrev_line_000ac985"], '"A mace." It\'s rusted.')
+        # the Oldrim archive (zlib): the audio decodes
+        old = arch / "Old Pack" / "skyrim-esm_malenord_testquest_testtopic_000a1b2c_1.flac"
+        self.assertTrue(old.is_file())
+        self.assertAlmostEqual(fuzcore.duration(old), 1.8, delta=0.15)
+        # --out without --flat: <out>/<archive name>/<the paths inside it>
+        out = self.root / "bsa-tree"
+        r = self.run_tool(arch, "--bsa", "--out", out, "--texts", ref)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue((out / "DbRev Packed" / "sound" / "dbrev" / "dbrev test" / "3dnpc.esp"
+                         / "dbrev_line_000884ad.flac").is_file())
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

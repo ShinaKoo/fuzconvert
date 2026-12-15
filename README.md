@@ -103,6 +103,30 @@ python3 fuzconvert.py "Sound/DBReV/<pack>" --recursive --out ~/clips/<pack> --fl
     --texts "<path to the pack's>/dialogue_ref.txt"
 ```
 
+### Packed in a .bsa
+
+Many packs ship their voice files inside a `.bsa` archive (with a small `.esp`
+that only makes the game load it). Tick *Read .bsa files* beside *Read
+sub-folders* and pick the folder that holds the `.bsa` as the **.fuz folder**:
+the `.fuz` files inside each archive are listed along with any loose ones, and
+can be played, edited and converted the same way, with nothing extracted by
+hand. Skyrim SE/AE/VR archives and Oldrim ones are read.
+
+With the **Output folder** left empty, the clips of an archive go into a new
+folder named after it, beside it (`DBReV Elowen 1.1.5_3DNPC.bsa` →
+`DBReV Elowen 1.1.5_3DNPC/`). With an output folder, they go into a folder
+named after the archive inside it. In that folder, *Maintain sub-folder
+structure from .fuz folder* keeps the paths inside the archive; unticked,
+every clip lands in it named after its plugin and form id, with one
+`metadata.csv`: the form voicetrain wants.
+
+Terminal equivalent: add `--bsa` (and `--flat` for the one-folder form).
+
+```
+python3 fuzconvert.py "<folder with the .bsa>" --bsa --flat \
+    --texts "<path to the pack's>/dialogue_ref.txt"
+```
+
 The words are written as they are spoken: stage directions in `(...)`,
 `[...]` and `*...*` are left out.
 
@@ -184,7 +208,7 @@ the test that counts.
 |---|---|
 | `fuzconvert.py` | Entry point: the window, or the terminal tool with arguments |
 | `fuzgui.py` | The window (tkinter) |
-| `fuzcore.py` | Reading `.fuz`, converting, finding the words, `metadata.csv` |
+| `fuzcore.py` | Reading `.fuz` (loose or in a `.bsa`), converting, finding the words, `metadata.csv` |
 | `tests/` | Test material and checks |
 
 ## License
