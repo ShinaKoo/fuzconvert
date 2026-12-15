@@ -116,7 +116,7 @@ class App:
         # ticked: the output folder gets the .fuz folder's subfolders; unticked: one folder, the subfolders in each name
         self.keep_tree = tk.BooleanVar(value=cfg.get("keep_tree", not cfg.get("flat", True)))
         self.overwrite = tk.BooleanVar(value=False)
-        # where the words go: these are used by Save dialogue to, by Convert and by an edit
+        # where the words go: written while converting and when a line is edited
         # (older settings: the to_meta / to_txt ticks)
         save_to = cfg.get("save_to")
         if save_to not in SAVE_TO:
@@ -141,7 +141,7 @@ class App:
             ttk.Label(top, text=hint, style="Hint.TLabel").grid(row=r, column=3, sticky="w", **pad)
 
         row(0, ".fuz folder", self.folder, lambda: self._pick_dir(self.folder), "")
-        ttk.Checkbutton(top, text="Subfolders too", variable=self.recursive).grid(row=0, column=3, sticky="w", **pad)
+        ttk.Checkbutton(top, text="Read sub-folders", variable=self.recursive).grid(row=0, column=3, sticky="w", **pad)
         row(1, "Game Data folder", self.data_dir, lambda: self._pick_dir(self.data_dir), "optional: reads the words from the plugins")
         row(2, "Words list", self.texts, self._pick_texts, "optional: e.g. DBReV dialogue_ref.txt")
         ttk.Label(top, text="Output folder").grid(row=3, column=0, sticky="w", **pad)
@@ -199,11 +199,13 @@ class App:
         ttk.Button(bottom, text="Play", command=self.play).pack(side="left", **pad)
         ttk.Button(bottom, text="Stop", command=self.stop_playing).pack(side="left", **pad)
         ttk.Button(bottom, text="Edit words (Enter)", command=self.edit_text).pack(side="left", **pad)
-        ttk.Button(bottom, text="Save dialogue to", command=self.save_words).pack(side="left", **pad)
-        self.save_box = ttk.Combobox(bottom, state="readonly", width=12, values=list(SAVE_TO.values()))
+        save = ttk.Frame(bottom)    # where the words go while converting
+        save.pack(side="left", padx=4)
+        ttk.Label(save, text="Save dialogue to").pack(side="top", anchor="w")
+        self.save_box = ttk.Combobox(save, state="readonly", width=12, values=list(SAVE_TO.values()))
         self.save_box.set(SAVE_TO[self.save_to.get()])
         self.save_box.bind("<<ComboboxSelected>>", self._pick_save_to)
-        self.save_box.pack(side="left", **pad)
+        self.save_box.pack(side="top", anchor="w")
         right = ttk.Frame(bottom)   # the progress bar, with Open output folder under it
         right.pack(side="right", anchor="n")
         self.progress = ttk.Progressbar(right, length=200, mode="determinate")
@@ -382,7 +384,7 @@ class App:
             if not clips:
                 self.clips = []
                 self.events.put(("rows", None))
-                return f"No .fuz files in {folder}" + ("" if recursive else " (tick Subfolders too?)")
+                return f"No .fuz files in {folder}" + ("" if recursive else " (tick Read sub-folders?)")
             self.events.put(("status", f"{len(clips)} files. Finding the words..."))
             dialogue = fuzcore.fill_texts(clips, data, texts, log=lambda m: self.events.put(("status", m)))
             found = len(clips)
@@ -543,16 +545,6 @@ class App:
             if n:
                 done.append(f"{n} .txt files")
         return " and ".join(done)
-
-    def save_words(self):
-        if not (self.to_meta.get() or self.to_txt.get()):
-            self.status.set("Pick metadata.csv or .txt per clip beside Save dialogue to first.")
-            return
-        saved = self._write_words(self.clips, self.to_meta.get(), self.to_txt.get())
-        if saved:
-            self.status.set(f"Saved the words to {saved}.")
-        else:
-            self.status.set("Nothing to save yet: words are saved for converted clips that have words.")
 
     def open_output(self):
         target = self._target_dir() or self.folder.get()
