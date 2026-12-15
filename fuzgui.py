@@ -10,6 +10,7 @@ import tkinter as tk
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
+from tkinter import font as tkfont
 
 import fuzcore
 from fuzconvert import convert_all
@@ -37,6 +38,8 @@ THEMES = {
 }
 # The looks, as the drop-down shows them
 SAVE_TO = {"meta": "metadata.csv", "txt": ".txt per clip", "none": "None"}
+GROUPS = {"none": "No grouping", "subtitle": "Subtitle A-Z", "plugin": "Plugin",
+          "range": "ID range", "id": "Full ID"}
 MODES = {"light": "Light Mode", "dark": "Dark Mode", "oled": "OLED Mode"}
 
 
@@ -114,6 +117,7 @@ class App:
         self.fmt = tk.StringVar(value=cfg.get("fmt", "flac"))
         self.recursive = tk.BooleanVar(value=cfg.get("recursive", False))
         self.archives = tk.BooleanVar(value=cfg.get("bsa", False))
+        self.group = cfg.get("group") if cfg.get("group") in GROUPS else "none"
         # ticked: the output folder gets the .fuz folder's subfolders; unticked: one folder, the subfolders in each name
         self.keep_tree = tk.BooleanVar(value=cfg.get("keep_tree", not cfg.get("flat", True)))
         self.overwrite = tk.BooleanVar(value=False)
@@ -175,11 +179,19 @@ class App:
         self.mode_box.set(MODES[self.mode])
         self.mode_box.bind("<<ComboboxSelected>>", self._pick_mode)
         self.mode_box.pack(side="right", **pad)
+        group = ttk.Frame(actions)
+        group.pack(side="right", padx=(4, 12))
+        ttk.Label(group, text="Group by").pack(side="top", anchor="w")
+        self.group_box = ttk.Combobox(group, state="readonly", width=12, values=list(GROUPS.values()))
+        self.group_box.set(GROUPS[self.group])
+        self.group_box.bind("<<ComboboxSelected>>", self._pick_group)
+        self.group_box.pack(side="top", anchor="w")
 
         mid = ttk.Frame(root, padding=6)
         mid.pack(fill="both", expand=True)
         cols = ("file", "length", "text", "from", "status")
         self.tree = ttk.Treeview(mid, columns=cols, show="headings", selectmode="extended")
+        self.tree.column("#0", width=34, minwidth=34, stretch=False)   # the open/close arrow of a group
         for c, w, label in (("file", 300, "File"), ("length", 70, "Seconds"), ("text", 450, "Subtitles"),
                             ("from", 110, "Subtitles from"), ("status", 140, "Status")):
             self.tree.heading(c, text=label)
@@ -239,7 +251,7 @@ class App:
             CONFIG.write_text(json.dumps({
                 "folder": self.folder.get(), "out_dir": self.out_dir.get(),
                 "data_dir": self.data_dir.get(), "texts": self.texts.get(), "fmt": self.fmt.get(),
-                "recursive": self.recursive.get(), "bsa": self.archives.get(), "keep_tree": self.keep_tree.get(), "skip_repeats": self.skip_repeats.get(), "skip_tags": self.skip_tags.get(), "mode": self.mode,
+                "recursive": self.recursive.get(), "bsa": self.archives.get(), "keep_tree": self.keep_tree.get(), "skip_repeats": self.skip_repeats.get(), "skip_tags": self.skip_tags.get(), "mode": self.mode, "group": self.group,
                 "save_to": self.save_to.get()}, indent=1), encoding="utf-8")
         except OSError:
             pass
@@ -262,6 +274,15 @@ class App:
     def _tag_colors(self):
         self.tree.tag_configure("odd", foreground=self.colors["odd"])   # length voicetrain leaves out
         self.tree.tag_configure("bad", foreground=self.colors["bad"])
+        bold = tkfont.nametofont("TkDefaultFont").copy()
+        bold.configure(weight="bold")
+        self.tree.tag_configure("group", font=bold)
+
+    def _pick_group(self, _e=None):
+        self.group = next(k for k, v in GROUPS.items() if v == self.group_box.get())
+        self.group_box.selection_clear()
+        self._save_config()
+        self._fill_rows()
 
     def _pick_mode(self, _e=None):
         self.mode = next(k for k, v in MODES.items() if v == self.mode_box.get())
@@ -296,7 +317,25 @@ class App:
         return self.out_dir.get().strip() or None
 
     # -------------------------------------------------------------- the list
-    def _row(self, c):
+    def _fill_rows(self):
+        """All the rows again: one under the other, or under a header per group."""
+        self.tree.delete(*self.tree.get_children())
+        if self.group == "none":
+            self.tree.configure(show="headings")
+            for c in self.clips:
+                self._row(c)
+            return
+        self.tree.configure(show="tree headings")
+        for label, members in fuzcore.grouped(self.clips, self.group):
+            if self.group == "id" and len(members) == 1:   # a line in one part needs no header
+                self._row(members[0])
+                continue
+            head = self.tree.insert("", "end", values=(f"{label}  ({len(members)})", "", "", "", ""),
+                                    tags=("group",), open=False)
+            for c in members:
+                self._row(c, head)
+
+    def _row(self, c, parent=""):
         length = f"{c.seconds:.1f}" if c.seconds else ""
         name = str(c.src.relative_to(self.folder.get())) if self.recursive.get() else c.src.name
         tags = ()
@@ -308,10 +347,15 @@ class App:
         if self.tree.exists(c.key):
             self.tree.item(c.key, values=values, tags=tags)
         else:
-            self.tree.insert("", "end", iid=c.key, values=values, tags=tags)
+            self.tree.insert(parent, "end", iid=c.key, values=values, tags=tags)
 
-    def _selected(self):
+    def _selected(self, groups=True):
+        """The selected clips; with groups, a selected group header stands for
+        every clip under it."""
         keys = set(self.tree.selection())
+        if groups:
+            for item in list(keys):
+                keys.update(self.tree.get_children(item))
         return [c for c in self.clips if c.key in keys]
 
     def _rescan_targets(self):
@@ -329,9 +373,7 @@ class App:
                 elif kind == "status":
                     self.status.set(payload)
                 elif kind == "rows":
-                    self.tree.delete(*self.tree.get_children())
-                    for c in self.clips:
-                        self._row(c)
+                    self._fill_rows()
                 elif kind == "done":
                     self.busy = False
                     self.scan_button.configure(state="normal")
@@ -437,7 +479,7 @@ class App:
         else:
             chosen = self._selected()
             if not chosen:
-                self.status.set("Select the lines to convert first (Ctrl or Shift + click), or use Convert all.")
+                self.status.set("Select the lines (Ctrl or Shift + click) or groups to convert first, or use Convert all.")
                 return
         fmt, overwrite = self.fmt.get(), self.overwrite.get()
         to_meta, to_txt = self.to_meta.get(), self.to_txt.get()
@@ -474,7 +516,7 @@ class App:
         self.player = None
 
     def play(self):
-        sel = self._selected()
+        sel = self._selected(groups=False)
         if not sel:
             return
         c = sel[0]
@@ -503,7 +545,7 @@ class App:
 
     # ------------------------------------------------------------- the words
     def edit_text(self):
-        sel = self._selected()
+        sel = self._selected(groups=False)
         if not sel:
             return
         c = sel[0]

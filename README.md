@@ -70,6 +70,20 @@ The drop-down on the right of the Scan row switches between *Dark Mode* (the
 default), *Light Mode* and *OLED Mode* (a pure black background with dimmer
 colours, for OLED screens).
 
+**Group by**, beside it, sorts the list into groups you can open and close
+(only the list changes, not the output):
+
+- *Subtitle A-Z*: by the first letter of the subtitle, A-Z within each group;
+  `#` for lines that start with no letter, and *No subtitles*
+- *Plugin*: by the plugin folder above each clip
+- *ID range*: by plugin and the first 4 digits of the form id in the name
+  (`3dnpc.esp 0008xxxx`), which tends to keep a quest or part of a mod together
+- *Full ID*: the `_1`, `_2`... parts of one NPC line together (a line with a
+  single clip, like every DBReV line, stays a plain row)
+
+Selecting a group header and pressing **Convert selected** converts every clip
+in it; Play and Edit subtitles work on single clips.
+
 voicetrain reads the words in either of two forms: `metadata.csv`, or a `.txt`
 with the same name beside each clip. Either one is enough. The **Save dialogue
 to** drop-down (*metadata.csv*, *.txt per clip* or *None*) picks which the

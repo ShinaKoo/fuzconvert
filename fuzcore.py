@@ -686,6 +686,49 @@ def leave_out(clips, repeats=True, tags=True):
     return kept, dropped
 
 
+GROUPINGS = ("subtitle", "plugin", "range", "id")
+
+
+def group_of(clip, how):
+    """(sort key, label) of the group a clip is listed under.
+
+    subtitle: the first letter of its subtitle (A-Z), "#" when it starts with
+    no letter, or "No subtitles". plugin: the plugin folder it is under.
+    range: plugin and the first 4 digits of the form id in its name (one group
+    per 65,536 ids, which tends to keep a quest or part of a mod together).
+    id: plugin and the whole form id: the _1, _2... parts of an NPC line.
+    """
+    if how == "subtitle":
+        letter = next((ch for ch in clip.text if ch.isalpha()), None)
+        if letter:
+            return (0, letter.upper()), letter.upper()
+        return ((1, ""), "#") if clip.text else ((2, ""), "No subtitles")
+    plugin = clip.info[0] if clip.info else None
+    if how == "plugin":
+        return ((0, plugin), plugin) if plugin else ((1, ""), "Unknown plugin")
+    if not clip.info:
+        return (1, "", 0), "No form id in the name"
+    form = clip.info[1]
+    where = f"{plugin} " if plugin else ""
+    if how == "range":
+        return (0, plugin or "", form >> 16), f"{where}{form >> 16:04X}xxxx"
+    return (0, plugin or "", form), f"{where}{form:08X}"
+
+
+def grouped(clips, how):
+    """[(label, [clips])] in group order; by subtitle the clips are A-Z too."""
+    groups = {}
+    for c in clips:
+        key, label = group_of(c, how)
+        groups.setdefault((key, label), []).append(c)
+    out = []
+    for (key, label), members in sorted(groups.items(), key=lambda kv: kv[0][0]):
+        if how == "subtitle":
+            members = sorted(members, key=lambda c: (c.text.lstrip("\"'*.( ").casefold(), c.key))
+        out.append((label, members))
+    return out
+
+
 def fill_texts(clips, data_dir=None, mapping=None, search=None, log=print):
     """Give each clip its words, from the first source that has them:
     a .txt beside the .fuz, a metadata.csv already beside the output, the

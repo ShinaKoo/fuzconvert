@@ -156,5 +156,24 @@ class FuzConvert(unittest.TestCase):
         self.assertTrue((out / "DbRev Packed" / "sound" / "dbrev" / "dbrev test" / "3dnpc.esp"
                          / "dbrev_line_000884ad.flac").is_file())
 
+    def test_groups(self):
+        def clip(path, text):
+            return fuzcore.Clip(Path(path), Path(), text=text, info=fuzcore.voice_info(Path(path)))
+        clips = [clip("/v/3dnpc.esp/dbrev_line_000884ad.fuz", '"Aav Dilon!" is a phrase'),
+                 clip("/v/skyrim.esm/dbrev_line_000ac985.fuz", '"A mace." It\'s rusted.'),
+                 clip("/v/Skyrim.esm/MaleNord/Q_T_000A1B2C_1.fuz", "..."),
+                 clip("/v/Skyrim.esm/MaleNord/Q_T_000A1B2C_2.fuz", ""),
+                 clip("/v/loose/nameless.fuz", "beta")]
+
+        def names(how):
+            return [(label, [c.src.name for c in members]) for label, members in fuzcore.grouped(clips, how)]
+        self.assertEqual(names("subtitle"), [
+            ("A", ["dbrev_line_000ac985.fuz", "dbrev_line_000884ad.fuz"]), ("B", ["nameless.fuz"]),
+            ("#", ["Q_T_000A1B2C_1.fuz"]), ("No subtitles", ["Q_T_000A1B2C_2.fuz"])])
+        self.assertEqual([label for label, _m in names("plugin")], ["3dnpc.esp", "skyrim.esm", "Unknown plugin"])
+        self.assertEqual([label for label, _m in names("range")],
+                         ["3dnpc.esp 0008xxxx", "skyrim.esm 000Axxxx", "No form id in the name"])
+        self.assertIn(("skyrim.esm 000A1B2C", ["Q_T_000A1B2C_1.fuz", "Q_T_000A1B2C_2.fuz"]), names("id"))
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
