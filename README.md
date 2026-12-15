@@ -53,7 +53,7 @@ python3 fuzconvert.py
 1. **.fuz folder**: the voice files, for example an extracted
    `Sound/Voice/Skyrim.esm/MaleNord`. Tick *Read sub-folders* for a whole
    `Sound/Voice` tree.
-2. **Game Data folder** (optional): the words of each line are read from the
+2. **Plugin folder** (optional): the words of each line are read from the
    plugins there (see below).
 3. **Subtitles list** (optional): your own list instead.
 4. **Scan** fills the list. Double-click (or Space) plays a line; Enter edits
@@ -141,7 +141,7 @@ For each file, the first of these that has them:
    where `name` is the file name or the line's form id (`000A1B2C_1` or
    `000A1B2C`); or `plugin | form id | text` (DBReV's `dialogue_ref.txt`),
    matched to the plugin folder and form id of each file
-4. the game Data folder. A voice file is named
+4. the plugin folder (Skyrim's Data folder). A voice file is named
    `<quest>_<topic>_<form id>_<response>.fuz` and lives in
    `Sound/Voice/<plugin>/<voice type>/`; the dialogue response with that form id
    and number is looked up in that plugin (and, for the base game, in the

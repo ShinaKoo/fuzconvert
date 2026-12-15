@@ -142,7 +142,7 @@ class App:
 
         row(0, ".fuz folder", self.folder, lambda: self._pick_dir(self.folder), "")
         ttk.Checkbutton(top, text="Read sub-folders", variable=self.recursive).grid(row=0, column=3, sticky="w", **pad)
-        row(1, "Game Data folder", self.data_dir, lambda: self._pick_dir(self.data_dir), "optional: reads the subtitles from the plugins")
+        row(1, "Plugin folder", self.data_dir, lambda: self._pick_dir(self.data_dir), "optional: Skyrim's Data folder")
         row(2, "Subtitles list", self.texts, self._pick_texts, "optional: e.g. DBReV dialogue_ref.txt")
         ttk.Label(top, text="Output folder").grid(row=3, column=0, sticky="w", **pad)
         ttk.Entry(top, textvariable=self.out_dir).grid(row=3, column=1, sticky="ew", **pad)
@@ -374,7 +374,7 @@ class App:
         skip_repeats, skip_tags = self.skip_repeats.get(), self.skip_tags.get()
         data, texts = self.data_dir.get().strip() or None, self.texts.get().strip() or None
         if data and not Path(data).is_dir():
-            messagebox.showwarning("FUZ converter", f"The game Data folder was not found:\n{data}")
+            messagebox.showwarning("FUZ converter", f"The plugin folder was not found:\n{data}")
             return
         if texts and not Path(texts).is_file():
             messagebox.showwarning("FUZ converter", f"The subtitles list was not found:\n{texts}")
@@ -411,7 +411,7 @@ class App:
             if dialogue and dialogue.failed:
                 msg += " Not read: " + "; ".join(f"{p} ({why})" for p, why in dialogue.failed.items() if p in fuzcore.VANILLA or why != "not in the Data folder")
             if with_text < len(clips) and not data and not texts:
-                msg += " Set the game Data folder or a subtitles list to fill in the rest."
+                msg += " Set the plugin folder or a subtitles list to fill in the rest."
             return msg + " Double-click a line to hear it."
 
         self._start(work, "scan")
