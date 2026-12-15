@@ -113,6 +113,7 @@ class App:
         self.texts = tk.StringVar(value=cfg.get("texts", ""))
         self.fmt = tk.StringVar(value=cfg.get("fmt", "flac"))
         self.recursive = tk.BooleanVar(value=cfg.get("recursive", False))
+        self.archives = tk.BooleanVar(value=cfg.get("bsa", False))
         # ticked: the output folder gets the .fuz folder's subfolders; unticked: one folder, the subfolders in each name
         self.keep_tree = tk.BooleanVar(value=cfg.get("keep_tree", not cfg.get("flat", True)))
         self.overwrite = tk.BooleanVar(value=False)
@@ -141,7 +142,11 @@ class App:
             ttk.Label(top, text=hint, style="Hint.TLabel").grid(row=r, column=3, sticky="w", **pad)
 
         row(0, ".fuz folder", self.folder, lambda: self._pick_dir(self.folder), "")
-        ttk.Checkbutton(top, text="Read sub-folders", variable=self.recursive).grid(row=0, column=3, sticky="w", **pad)
+        fuz_opts = ttk.Frame(top)
+        fuz_opts.grid(row=0, column=3, sticky="w")
+        ttk.Checkbutton(fuz_opts, text="Read sub-folders", variable=self.recursive).pack(side="left", **pad)
+        ttk.Checkbutton(fuz_opts, text="Read .bsa files", variable=self.archives,
+                        command=self._rescan_targets).pack(side="left", **pad)
         row(1, "Plugin folder", self.data_dir, lambda: self._pick_dir(self.data_dir), "optional: Skyrim's Data folder")
         row(2, "Subtitles list", self.texts, self._pick_texts, "optional: e.g. DBReV dialogue_ref.txt")
         ttk.Label(top, text="Output folder").grid(row=3, column=0, sticky="w", **pad)
@@ -149,7 +154,7 @@ class App:
         ttk.Button(top, text="Browse...", command=self._pick_out).grid(row=3, column=2, **pad)
         ttk.Checkbutton(top, text="Maintain sub-folder structure from .fuz folder",
                         variable=self.keep_tree, command=self._rescan_targets).grid(row=3, column=3, sticky="w", **pad)
-        ttk.Label(top, text="empty: beside the .fuz files", style="Hint.TLabel").grid(row=4, column=1, sticky="w", **pad)
+        ttk.Label(top, text="empty: beside the .fuz files (from a .bsa: a folder named after it, beside it)", style="Hint.TLabel").grid(row=4, column=1, sticky="w", **pad)
 
         actions = ttk.Frame(root, padding=(6, 0))
         actions.pack(fill="x")
@@ -234,7 +239,7 @@ class App:
             CONFIG.write_text(json.dumps({
                 "folder": self.folder.get(), "out_dir": self.out_dir.get(),
                 "data_dir": self.data_dir.get(), "texts": self.texts.get(), "fmt": self.fmt.get(),
-                "recursive": self.recursive.get(), "keep_tree": self.keep_tree.get(), "skip_repeats": self.skip_repeats.get(), "skip_tags": self.skip_tags.get(), "mode": self.mode,
+                "recursive": self.recursive.get(), "bsa": self.archives.get(), "keep_tree": self.keep_tree.get(), "skip_repeats": self.skip_repeats.get(), "skip_tags": self.skip_tags.get(), "mode": self.mode,
                 "save_to": self.save_to.get()}, indent=1), encoding="utf-8")
         except OSError:
             pass
@@ -370,7 +375,7 @@ class App:
             return
         self._save_config()
         fmt, recursive, out = self.fmt.get(), self.recursive.get(), self._target_dir()
-        flat = bool(out) and not self.keep_tree.get()
+        flat, archives = not self.keep_tree.get(), self.archives.get()
         skip_repeats, skip_tags = self.skip_repeats.get(), self.skip_tags.get()
         data, texts = self.data_dir.get().strip() or None, self.texts.get().strip() or None
         if data and not Path(data).is_dir():
@@ -382,11 +387,13 @@ class App:
 
         def work():
             self.events.put(("status", "Looking for .fuz files..."))
-            clips = fuzcore.find_clips(folder, recursive, fmt, out, flat)
+            clips = fuzcore.find_clips(folder, recursive, fmt, out, flat, archives,
+                                       log=lambda m: self.events.put(("status", m)))
             if not clips:
                 self.clips = []
                 self.events.put(("rows", None))
-                return f"No .fuz files in {folder}" + ("" if recursive else " (tick Read sub-folders?)")
+                hints = [h for h, off in (("Read sub-folders", not recursive), ("Read .bsa files", not archives)) if off]
+                return f"No .fuz files in {folder}" + (f" (tick {' or '.join(hints)}?)" if hints else "")
             self.events.put(("status", f"{len(clips)} files. Finding the words..."))
             dialogue = fuzcore.fill_texts(clips, data, texts, log=lambda m: self.events.put(("status", m)))
             found = len(clips)
@@ -436,7 +443,7 @@ class App:
         to_meta, to_txt = self.to_meta.get(), self.to_txt.get()
         # Output settings may have changed since the scan; use the ones shown now.
         out = self._target_dir()
-        fuzcore.retarget(self.clips, self.scanned_folder, fmt, out, bool(out) and not self.keep_tree.get())
+        fuzcore.retarget(self.clips, self.scanned_folder, fmt, out, not self.keep_tree.get())
         self.progress.configure(maximum=len(chosen), value=0)
 
         def work():
@@ -486,7 +493,7 @@ class App:
         if path is None or player[0] != self.tool["ffplay"]:
             try:
                 tmp = Path(tempfile.gettempdir()) / "fuzconvert-preview.wav"
-                fuzcore.decode_to_wav(c.src, tmp, self.tool)
+                fuzcore.decode_to_wav(fuzcore.source(c), tmp, self.tool)
                 path = tmp
             except (fuzcore.FuzError, OSError) as e:
                 self.status.set(f"Cannot play {c.src.name}: {e}")
