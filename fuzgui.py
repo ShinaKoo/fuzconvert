@@ -204,9 +204,11 @@ class App:
         self.save_box.set(SAVE_TO[self.save_to.get()])
         self.save_box.bind("<<ComboboxSelected>>", self._pick_save_to)
         self.save_box.pack(side="left", **pad)
-        ttk.Button(bottom, text="Open output folder", command=self.open_output).pack(side="left", **pad)
-        self.progress = ttk.Progressbar(bottom, length=200, mode="determinate")
-        self.progress.pack(side="right", **pad)
+        right = ttk.Frame(bottom)   # the progress bar, with Open output folder under it
+        right.pack(side="right", anchor="n")
+        self.progress = ttk.Progressbar(right, length=200, mode="determinate")
+        self.progress.pack(side="top", fill="x", padx=4, pady=(0, 4))
+        ttk.Button(right, text="Open output folder", command=self.open_output).pack(side="top", anchor="e", padx=4)
         ttk.Label(root, textvariable=self.status, padding=(10, 0, 10, 8), anchor="w").pack(fill="x")
 
         missing = [n for n in ("ffmpeg", "ffprobe") if not self.tool[n]]
