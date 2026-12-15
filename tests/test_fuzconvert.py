@@ -129,5 +129,67 @@ class FuzConvert(unittest.TestCase):
         self.assertTrue((self.root / "dbrev--keep-repeats" / "zz_repeats-esp_dbrev_line_00000801.flac").is_file())
         self.assertTrue((self.root / "dbrev--keep-tags" / "3dnpc-esp_dbrev_line_0024d48c.flac").is_file())
 
+    def test_bsa(self):
+        arch = self.root / "s" / "Archives"
+        ref = self.root / "s" / "dialogue_ref.txt"
+        # without --bsa the archives are not read
+        r = self.run_tool(arch, "--texts", ref)
+        self.assertNotEqual(r.returncode, 0)
+        # default: a folder named after each archive, beside it; --flat: one folder
+        r = self.run_tool(arch, "--bsa", "--flat", "--texts", ref)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("Skipped not an archive.bsa", r.stdout + r.stderr)
+        packed = arch / "DbRev Packed"
+        self.assertEqual(sorted(p.name for p in packed.glob("*.flac")), [
+            "3dnpc-esp_dbrev_line_000884ad.flac",
+            "3dnpc_text_fixes-esp_dbrev_line_000884ad.flac", "skyrim-esm_dbrev_line_000ac985.flac"])
+        words = self.meta(packed)
+        self.assertEqual(words["skyrim-esm_dbrev_line_000ac985"], '"A mace." It\'s rusted.')
+        # the Oldrim archive (zlib): the audio decodes
+        old = arch / "Old Pack" / "skyrim-esm_malenord_testquest_testtopic_000a1b2c_1.flac"
+        self.assertTrue(old.is_file())
+        self.assertAlmostEqual(fuzcore.duration(old), 1.8, delta=0.15)
+        # --out without --flat: <out>/<archive name>/<the paths inside it>
+        out = self.root / "bsa-tree"
+        r = self.run_tool(arch, "--bsa", "--out", out, "--texts", ref)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue((out / "DbRev Packed" / "sound" / "dbrev" / "dbrev test" / "3dnpc.esp"
+                         / "dbrev_line_000884ad.flac").is_file())
+
+    def test_groups(self):
+        def clip(path, text):
+            return fuzcore.Clip(Path(path), Path(), text=text, info=fuzcore.voice_info(Path(path)))
+        clips = [clip("/v/3dnpc.esp/dbrev_line_000884ad.fuz", '"Aav Dilon!" is a phrase'),
+                 clip("/v/skyrim.esm/dbrev_line_000ac985.fuz", '"A mace." It\'s rusted.'),
+                 clip("/v/Skyrim.esm/MaleNord/Q_T_000A1B2C_1.fuz", "..."),
+                 clip("/v/Skyrim.esm/MaleNord/Q_T_000A1B2C_2.fuz", ""),
+                 clip("/v/loose/nameless.fuz", "beta")]
+
+        def names(how):
+            return [(label, [c.src.name for c in members]) for label, members in fuzcore.grouped(clips, how)]
+        self.assertEqual(names("subtitle"), [
+            ("A", ["dbrev_line_000ac985.fuz", "dbrev_line_000884ad.fuz"]), ("B", ["nameless.fuz"]),
+            ("#", ["Q_T_000A1B2C_1.fuz"]), ("No subtitles", ["Q_T_000A1B2C_2.fuz"])])
+        self.assertEqual([label for label, _m in names("plugin")], ["3dnpc.esp", "skyrim.esm", "Unknown plugin"])
+        self.assertEqual([label for label, _m in names("range")],
+                         ["3dnpc.esp 0008xxxx", "skyrim.esm 000Axxxx", "No form id in the name"])
+        self.assertIn(("skyrim.esm 000A1B2C", ["Q_T_000A1B2C_1.fuz", "Q_T_000A1B2C_2.fuz"]), names("id"))
+
+    def test_lip(self):
+        src = self.root / "s" / "Archives"
+        out = self.root / "lip"
+        r = self.run_tool(src, "--bsa", "--out", out, "--flat")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(list(out.rglob("*.lip")), [])   # off by default
+        # turned on later: the .lip files are added without converting again
+        r = self.run_tool(src, "--bsa", "--out", out, "--flat", "--lip")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        lips = sorted(out.rglob("*.lip"))
+        self.assertEqual(len(lips), len(list(out.rglob("*.flac"))))
+        name = "3dnpc-esp_dbrev_line_000884ad"
+        fuz = fuzcore.open_bsa(src / "DbRev Packed.bsa").read("sound\\dbrev\\dbrev test\\3dnpc.esp\\dbrev_line_000884ad.fuz")
+        self.assertEqual((out / "DbRev Packed" / f"{name}.lip").read_bytes(), fuzcore.split_fuz(fuz)[0])
+        self.assertNotIn("converted", r.stdout.split("done:")[-1].split("\n")[0])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

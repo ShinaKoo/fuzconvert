@@ -10,6 +10,7 @@ import tkinter as tk
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
+from tkinter import font as tkfont
 
 import fuzcore
 from fuzconvert import convert_all
@@ -37,6 +38,8 @@ THEMES = {
 }
 # The looks, as the drop-down shows them
 SAVE_TO = {"meta": "metadata.csv", "txt": ".txt per clip", "none": "None"}
+GROUPS = {"none": "No grouping", "subtitle": "Subtitle A-Z", "plugin": "Plugin",
+          "range": "ID range", "id": "Full ID"}
 MODES = {"light": "Light Mode", "dark": "Dark Mode", "oled": "OLED Mode"}
 
 
@@ -113,6 +116,9 @@ class App:
         self.texts = tk.StringVar(value=cfg.get("texts", ""))
         self.fmt = tk.StringVar(value=cfg.get("fmt", "flac"))
         self.recursive = tk.BooleanVar(value=cfg.get("recursive", False))
+        self.archives = tk.BooleanVar(value=cfg.get("bsa", False))
+        self.keep_lip = tk.BooleanVar(value=cfg.get("lip", False))
+        self.group = cfg.get("group") if cfg.get("group") in GROUPS else "none"
         # ticked: the output folder gets the .fuz folder's subfolders; unticked: one folder, the subfolders in each name
         self.keep_tree = tk.BooleanVar(value=cfg.get("keep_tree", not cfg.get("flat", True)))
         self.overwrite = tk.BooleanVar(value=False)
@@ -141,7 +147,11 @@ class App:
             ttk.Label(top, text=hint, style="Hint.TLabel").grid(row=r, column=3, sticky="w", **pad)
 
         row(0, ".fuz folder", self.folder, lambda: self._pick_dir(self.folder), "")
-        ttk.Checkbutton(top, text="Read sub-folders", variable=self.recursive).grid(row=0, column=3, sticky="w", **pad)
+        fuz_opts = ttk.Frame(top)
+        fuz_opts.grid(row=0, column=3, sticky="w")
+        ttk.Checkbutton(fuz_opts, text="Read sub-folders", variable=self.recursive).pack(side="left", **pad)
+        ttk.Checkbutton(fuz_opts, text="Read .bsa files", variable=self.archives,
+                        command=self._rescan_targets).pack(side="left", **pad)
         row(1, "Plugin folder", self.data_dir, lambda: self._pick_dir(self.data_dir), "optional: Skyrim's Data folder")
         row(2, "Subtitles list", self.texts, self._pick_texts, "optional: e.g. DBReV dialogue_ref.txt")
         ttk.Label(top, text="Output folder").grid(row=3, column=0, sticky="w", **pad)
@@ -149,7 +159,7 @@ class App:
         ttk.Button(top, text="Browse...", command=self._pick_out).grid(row=3, column=2, **pad)
         ttk.Checkbutton(top, text="Maintain sub-folder structure from .fuz folder",
                         variable=self.keep_tree, command=self._rescan_targets).grid(row=3, column=3, sticky="w", **pad)
-        ttk.Label(top, text="empty: beside the .fuz files", style="Hint.TLabel").grid(row=4, column=1, sticky="w", **pad)
+        ttk.Label(top, text="empty: beside the .fuz files (from a .bsa: a folder named after it, beside it)", style="Hint.TLabel").grid(row=4, column=1, sticky="w", **pad)
 
         actions = ttk.Frame(root, padding=(6, 0))
         actions.pack(fill="x")
@@ -166,15 +176,28 @@ class App:
                         command=self._rescan_targets).pack(anchor="w")
         ttk.Checkbutton(checks, text="Exclude <tag> lines", variable=self.skip_tags,
                         command=self._rescan_targets).pack(anchor="w")
-        self.mode_box = ttk.Combobox(actions, state="readonly", width=12, values=list(MODES.values()))
+        ttk.Checkbutton(checks, text="Keep lip-sync (.lip)", variable=self.keep_lip).pack(anchor="w")
+        # Group by and Theme: labels above, the two drop-downs on one line
+        mode = ttk.Frame(actions)
+        mode.pack(side="right", **pad)
+        ttk.Label(mode, text="Theme").pack(side="top", anchor="w")
+        self.mode_box = ttk.Combobox(mode, state="readonly", width=12, values=list(MODES.values()))
         self.mode_box.set(MODES[self.mode])
         self.mode_box.bind("<<ComboboxSelected>>", self._pick_mode)
-        self.mode_box.pack(side="right", **pad)
+        self.mode_box.pack(side="top", anchor="w")
+        group = ttk.Frame(actions)
+        group.pack(side="right", padx=(12, 4), pady=3)
+        ttk.Label(group, text="Group by").pack(side="top", anchor="w")
+        self.group_box = ttk.Combobox(group, state="readonly", width=12, values=list(GROUPS.values()))
+        self.group_box.set(GROUPS[self.group])
+        self.group_box.bind("<<ComboboxSelected>>", self._pick_group)
+        self.group_box.pack(side="top", anchor="w")
 
         mid = ttk.Frame(root, padding=6)
         mid.pack(fill="both", expand=True)
         cols = ("file", "length", "text", "from", "status")
         self.tree = ttk.Treeview(mid, columns=cols, show="headings", selectmode="extended")
+        self.tree.column("#0", width=34, minwidth=34, stretch=False)   # the open/close arrow of a group
         for c, w, label in (("file", 300, "File"), ("length", 70, "Seconds"), ("text", 450, "Subtitles"),
                             ("from", 110, "Subtitles from"), ("status", 140, "Status")):
             self.tree.heading(c, text=label)
@@ -234,7 +257,7 @@ class App:
             CONFIG.write_text(json.dumps({
                 "folder": self.folder.get(), "out_dir": self.out_dir.get(),
                 "data_dir": self.data_dir.get(), "texts": self.texts.get(), "fmt": self.fmt.get(),
-                "recursive": self.recursive.get(), "keep_tree": self.keep_tree.get(), "skip_repeats": self.skip_repeats.get(), "skip_tags": self.skip_tags.get(), "mode": self.mode,
+                "recursive": self.recursive.get(), "bsa": self.archives.get(), "keep_tree": self.keep_tree.get(), "skip_repeats": self.skip_repeats.get(), "skip_tags": self.skip_tags.get(), "mode": self.mode, "group": self.group, "lip": self.keep_lip.get(),
                 "save_to": self.save_to.get()}, indent=1), encoding="utf-8")
         except OSError:
             pass
@@ -257,6 +280,15 @@ class App:
     def _tag_colors(self):
         self.tree.tag_configure("odd", foreground=self.colors["odd"])   # length voicetrain leaves out
         self.tree.tag_configure("bad", foreground=self.colors["bad"])
+        bold = tkfont.nametofont("TkDefaultFont").copy()
+        bold.configure(weight="bold")
+        self.tree.tag_configure("group", font=bold)
+
+    def _pick_group(self, _e=None):
+        self.group = next(k for k, v in GROUPS.items() if v == self.group_box.get())
+        self.group_box.selection_clear()
+        self._save_config()
+        self._fill_rows()
 
     def _pick_mode(self, _e=None):
         self.mode = next(k for k, v in MODES.items() if v == self.mode_box.get())
@@ -291,7 +323,25 @@ class App:
         return self.out_dir.get().strip() or None
 
     # -------------------------------------------------------------- the list
-    def _row(self, c):
+    def _fill_rows(self):
+        """All the rows again: one under the other, or under a header per group."""
+        self.tree.delete(*self.tree.get_children())
+        if self.group == "none":
+            self.tree.configure(show="headings")
+            for c in self.clips:
+                self._row(c)
+            return
+        self.tree.configure(show="tree headings")
+        for label, members in fuzcore.grouped(self.clips, self.group):
+            if self.group == "id" and len(members) == 1:   # a line in one part needs no header
+                self._row(members[0])
+                continue
+            head = self.tree.insert("", "end", values=(f"{label}  ({len(members)})", "", "", "", ""),
+                                    tags=("group",), open=False)
+            for c in members:
+                self._row(c, head)
+
+    def _row(self, c, parent=""):
         length = f"{c.seconds:.1f}" if c.seconds else ""
         name = str(c.src.relative_to(self.folder.get())) if self.recursive.get() else c.src.name
         tags = ()
@@ -303,10 +353,15 @@ class App:
         if self.tree.exists(c.key):
             self.tree.item(c.key, values=values, tags=tags)
         else:
-            self.tree.insert("", "end", iid=c.key, values=values, tags=tags)
+            self.tree.insert(parent, "end", iid=c.key, values=values, tags=tags)
 
-    def _selected(self):
+    def _selected(self, groups=True):
+        """The selected clips; with groups, a selected group header stands for
+        every clip under it."""
         keys = set(self.tree.selection())
+        if groups:
+            for item in list(keys):
+                keys.update(self.tree.get_children(item))
         return [c for c in self.clips if c.key in keys]
 
     def _rescan_targets(self):
@@ -324,9 +379,7 @@ class App:
                 elif kind == "status":
                     self.status.set(payload)
                 elif kind == "rows":
-                    self.tree.delete(*self.tree.get_children())
-                    for c in self.clips:
-                        self._row(c)
+                    self._fill_rows()
                 elif kind == "done":
                     self.busy = False
                     self.scan_button.configure(state="normal")
@@ -370,7 +423,7 @@ class App:
             return
         self._save_config()
         fmt, recursive, out = self.fmt.get(), self.recursive.get(), self._target_dir()
-        flat = bool(out) and not self.keep_tree.get()
+        flat, archives = not self.keep_tree.get(), self.archives.get()
         skip_repeats, skip_tags = self.skip_repeats.get(), self.skip_tags.get()
         data, texts = self.data_dir.get().strip() or None, self.texts.get().strip() or None
         if data and not Path(data).is_dir():
@@ -382,11 +435,13 @@ class App:
 
         def work():
             self.events.put(("status", "Looking for .fuz files..."))
-            clips = fuzcore.find_clips(folder, recursive, fmt, out, flat)
+            clips = fuzcore.find_clips(folder, recursive, fmt, out, flat, archives,
+                                       log=lambda m: self.events.put(("status", m)))
             if not clips:
                 self.clips = []
                 self.events.put(("rows", None))
-                return f"No .fuz files in {folder}" + ("" if recursive else " (tick Read sub-folders?)")
+                hints = [h for h, off in (("Read sub-folders", not recursive), ("Read .bsa files", not archives)) if off]
+                return f"No .fuz files in {folder}" + (f" (tick {' or '.join(hints)}?)" if hints else "")
             self.events.put(("status", f"{len(clips)} files. Finding the words..."))
             dialogue = fuzcore.fill_texts(clips, data, texts, log=lambda m: self.events.put(("status", m)))
             found = len(clips)
@@ -430,19 +485,19 @@ class App:
         else:
             chosen = self._selected()
             if not chosen:
-                self.status.set("Select the lines to convert first (Ctrl or Shift + click), or use Convert all.")
+                self.status.set("Select the lines (Ctrl or Shift + click) or groups to convert first, or use Convert all.")
                 return
-        fmt, overwrite = self.fmt.get(), self.overwrite.get()
+        fmt, overwrite, lip = self.fmt.get(), self.overwrite.get(), self.keep_lip.get()
         to_meta, to_txt = self.to_meta.get(), self.to_txt.get()
         # Output settings may have changed since the scan; use the ones shown now.
         out = self._target_dir()
-        fuzcore.retarget(self.clips, self.scanned_folder, fmt, out, bool(out) and not self.keep_tree.get())
+        fuzcore.retarget(self.clips, self.scanned_folder, fmt, out, not self.keep_tree.get())
         self.progress.configure(maximum=len(chosen), value=0)
 
         def work():
             self.events.put(("status", f"Converting {len(chosen)} files..."))
             convert_all(chosen, fmt, overwrite, os.cpu_count() or 4, self.tool,
-                        on_done=lambda c: self.events.put(("row", c)), should_stop=self.stop.is_set)
+                        on_done=lambda c: self.events.put(("row", c)), should_stop=self.stop.is_set, lip=lip)
             saved = self._write_words(self.clips, to_meta, to_txt)
             failed = sum(1 for c in chosen if c.status.startswith("failed"))
             odd = sum(1 for c in chosen if c.seconds and not (fuzcore.MIN_SECONDS <= c.seconds <= fuzcore.MAX_SECONDS))
@@ -452,6 +507,9 @@ class App:
                 parts.append(f"{failed} failed (in red)")
             if odd:
                 parts.append(f"{odd} outside {fuzcore.MIN_SECONDS:g}-{fuzcore.MAX_SECONDS:g} s, which voicetrain skips (brown)")
+            if lip:
+                no_lip = sum(1 for c in chosen if "no lip-sync" in c.status)
+                parts.append(f"lip-sync saved as .lip" + (f" ({no_lip} had none)" if no_lip else ""))
             if no_text:
                 parts.append(f"{no_text} without words, which voicetrain skips")
             if saved:
@@ -467,7 +525,7 @@ class App:
         self.player = None
 
     def play(self):
-        sel = self._selected()
+        sel = self._selected(groups=False)
         if not sel:
             return
         c = sel[0]
@@ -486,7 +544,7 @@ class App:
         if path is None or player[0] != self.tool["ffplay"]:
             try:
                 tmp = Path(tempfile.gettempdir()) / "fuzconvert-preview.wav"
-                fuzcore.decode_to_wav(c.src, tmp, self.tool)
+                fuzcore.decode_to_wav(fuzcore.source(c), tmp, self.tool)
                 path = tmp
             except (fuzcore.FuzError, OSError) as e:
                 self.status.set(f"Cannot play {c.src.name}: {e}")
@@ -496,7 +554,7 @@ class App:
 
     # ------------------------------------------------------------- the words
     def edit_text(self):
-        sel = self._selected()
+        sel = self._selected(groups=False)
         if not sel:
             return
         c = sel[0]

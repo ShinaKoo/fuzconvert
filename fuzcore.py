@@ -17,11 +17,13 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import threading
 import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
 AUDIO_IN = {".fuz", ".xwm"}
+ARCHIVE = ".bsa"
 # Where voicetrain's prepare.py looks for the words of each clip
 METADATA = "metadata.csv"
 # voicetrain keeps clips of 1.5 to 12 seconds
@@ -77,13 +79,15 @@ def duration(path, ffprobe="ffprobe"):
 def convert(src, dst, fmt="flac", tool=None):
     """Convert one .fuz (or .xwm) to dst. Returns the decoder used.
 
+    src: a file, or the file's bytes (a clip inside a .bsa, see source()).
+
     fmt: "flac" or "wav" (16-bit PCM). The sample rate and channels are kept;
     voicetrain resamples to 24 kHz itself.
     """
     tool = tool or tools()
     if not tool["ffmpeg"]:
         raise FuzError("ffmpeg is not installed")
-    _lip, audio = split_fuz(Path(src).read_bytes())
+    _lip, audio = split_fuz(src if isinstance(src, (bytes, bytearray)) else Path(src).read_bytes())
     codec = ["-c:a", "flac"] if fmt == "flac" else ["-c:a", "pcm_s16le"]
     dst = Path(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
@@ -112,6 +116,20 @@ def convert(src, dst, fmt="flac", tool=None):
     return used
 
 
+def write_lip(src, dst):
+    """Save the lip-sync block of a .fuz (src: file or bytes) as dst with a .lip
+    suffix: the game's own lip file. Returns the path, or None when it has none."""
+    lip, _audio = split_fuz(src if isinstance(src, (bytes, bytearray)) else Path(src).read_bytes())
+    if not lip:
+        return None
+    out = Path(dst).with_suffix(".lip")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    part = out.with_name(out.name + ".part")
+    part.write_bytes(lip)
+    part.replace(out)
+    return out
+
+
 def decode_to_wav(src, dst, tool=None):
     """A WAV of a .fuz, for listening before converting."""
     convert(src, dst, "wav", tool)
@@ -132,6 +150,20 @@ class Clip:
     @property
     def key(self):
         return str(self.src)
+
+    @property
+    def archive(self):
+        """(the .bsa, the path inside it) for a clip inside an archive, else None.
+        Such a clip's src is <the .bsa>/<path inside>, which exists nowhere on disk."""
+        return self.extra.get("bsa")
+
+
+def source(clip):
+    """What convert() takes for a clip: its file, or for one inside a .bsa its bytes."""
+    if clip.archive:
+        bsa, inner = clip.archive
+        return open_bsa(bsa).read(inner)
+    return clip.src
 
 
 def voice_info(path):
@@ -160,22 +192,63 @@ def flat_name(rel):
     return "_".join(parts)
 
 
-def find_clips(folder, recursive=False, fmt="flac", out_dir=None, flat=False):
-    """The .fuz/.xwm files in folder. Output: beside each file, or under
-    out_dir in the same subfolders, or (flat) all in out_dir with the
-    subfolders in the name, which is what voicetrain wants: one folder."""
+def find_clips(folder, recursive=False, fmt="flac", out_dir=None, flat=False, archives=False, log=print):
+    """The .fuz/.xwm files in folder, and with archives also those inside the
+    .bsa files there. Output: see out_path."""
     folder = Path(folder)
     pattern = folder.rglob("*") if recursive else folder.glob("*")
     clips = []
     for p in sorted(pattern):
-        if p.is_file() and p.suffix.lower() in AUDIO_IN:
-            clips.append(Clip(p, out_path(p, folder, fmt, out_dir, flat), info=voice_info(p)))
+        if not p.is_file():
+            continue
+        if p.suffix.lower() in AUDIO_IN:
+            clips.append(Clip(p, Path(), info=voice_info(p)))
+        elif archives and p.suffix.lower() == ARCHIVE:
+            try:
+                bsa = open_bsa(p)
+            except (OSError, ValueError, struct.error, IndexError) as e:
+                log(f"Skipped {p.name}: {e}")
+                continue
+            for inner in sorted(n for n in bsa.files if Path(n.replace("\\", "/")).suffix in AUDIO_IN):
+                src = p / inner.replace("\\", "/")
+                clips.append(Clip(src, Path(), info=voice_info(src), extra={"bsa": (str(p), inner)}))
+    retarget(clips, folder, fmt, out_dir, flat)
     return clips
 
 
-def out_path(src, folder, fmt="flac", out_dir=None, flat=False):
-    """Where the converted copy of src goes (see find_clips)."""
-    src = Path(src)
+def from_plugin_folder(rel):
+    """rel from the plugin folder on (sound/voice/skyrim.esm/malenord/x.fuz ->
+    skyrim.esm/malenord/x.fuz), or all of it when no folder is a plugin."""
+    parts = rel.parts
+    for i, part in enumerate(parts[:-1]):
+        if part.lower().endswith((".esm", ".esp", ".esl")):
+            return Path(*parts[i:])
+    return rel
+
+
+def out_path(clip, folder, fmt="flac", out_dir=None, flat=False):
+    """Where the converted copy of a clip goes.
+
+    A loose file: beside it (no out_dir), or under out_dir in the same
+    subfolders, or (flat) all in out_dir with the subfolders in the name,
+    which is what voicetrain wants: one folder.
+
+    A clip inside a .bsa goes in a folder named after the archive: beside the
+    .bsa (no out_dir) or in out_dir. In it, the paths inside the archive, or
+    (flat) one folder with the path from the plugin folder in each name.
+    """
+    if clip.archive:
+        bsa, inner = Path(clip.archive[0]), Path(clip.archive[1].replace("\\", "/"))
+        if not out_dir:
+            base = bsa.parent / bsa.stem
+        elif flat:
+            base = Path(out_dir) / bsa.stem
+        else:
+            base = Path(out_dir) / bsa.parent.relative_to(folder) / bsa.stem
+        if flat:
+            return base / (flat_name(from_plugin_folder(inner)) + "." + fmt)
+        return base / inner.with_suffix("." + fmt)
+    src = Path(clip.src)
     if not out_dir:
         return src.with_suffix("." + fmt)
     rel = src.relative_to(folder)
@@ -187,7 +260,7 @@ def out_path(src, folder, fmt="flac", out_dir=None, flat=False):
 def retarget(clips, folder, fmt="flac", out_dir=None, flat=False):
     """Point clips at the output paths for the current settings."""
     for c in clips:
-        c.out = out_path(c.src, folder, fmt, out_dir, flat)
+        c.out = out_path(c, folder, fmt, out_dir, flat)
 
 
 def read_text_file(path):
@@ -330,15 +403,34 @@ def write_metadata(clips):
 
 
 # -------------------------------------------------------- dialogue from plugins
+_bsas = {}
+_bsas_lock = threading.Lock()
+
+
+def open_bsa(path):
+    """One Bsa per archive, kept open (reading it is safe from several threads)."""
+    key = str(Path(path).resolve())
+    with _bsas_lock:
+        if key not in _bsas:
+            _bsas[key] = Bsa(key)
+        return _bsas[key]
+
+
 class Bsa:
-    """Read-only Skyrim SE archive (version 105), enough to fetch string tables."""
+    """Read-only Skyrim archive: SE/AE/VR (version 105) and Oldrim (104).
+    Its file names are lower case, with backslashes."""
 
     def __init__(self, path):
         self.f = open(path, "rb")
-        magic, version, _off, self.flags, folders, files, _fnl, filenl, _ff = struct.unpack("<4sIIIIIIII", self.f.read(36))
-        if magic != b"BSA\x00" or version != 105:
-            raise ValueError("not a Skyrim SE archive")
-        records = [struct.unpack("<QIIQ", self.f.read(24)) for _ in range(folders)]
+        self.lock = threading.Lock()
+        magic, self.version, _off, self.flags, folders, files, _fnl, filenl, _ff = struct.unpack("<4sIIIIIIII", self.f.read(36))
+        if magic != b"BSA\x00" or self.version not in (104, 105):
+            self.f.close()
+            raise ValueError("not a Skyrim archive (BSA version 104 or 105)")
+        if self.version == 105:
+            records = [struct.unpack("<QIIQ", self.f.read(24)) for _ in range(folders)]
+        else:
+            records = [struct.unpack("<QII", self.f.read(16)) + (0,) for _ in range(folders)]
         entries = []
         for _hash, count, _pad, _offset in records:
             n = self.f.read(1)[0]
@@ -354,12 +446,15 @@ class Bsa:
         size, offset = self.files[path]
         compressed = bool(self.flags & 0x4) != bool(size & 0x40000000)
         size &= 0x3FFFFFFF
-        self.f.seek(offset)
-        data = self.f.read(size)
+        with self.lock:
+            self.f.seek(offset)
+            data = self.f.read(size)
         if self.flags & 0x100:
             data = data[1 + data[0]:]
         if not compressed:
             return data
+        if self.version == 104:
+            return zlib.decompress(data[4:])
         try:
             import lz4.frame
         except ImportError:
@@ -450,7 +545,7 @@ class Dialogue:
                     if bsa_name not in self.files:
                         continue
                     if bsa_name not in self._bsas:
-                        self._bsas[bsa_name] = Bsa(self.files[bsa_name])
+                        self._bsas[bsa_name] = open_bsa(self.files[bsa_name])
                     bsa = self._bsas[bsa_name]
                     if f"strings\\{name}" in bsa.files:
                         blob = bsa.read(f"strings\\{name}")
@@ -603,6 +698,49 @@ def leave_out(clips, repeats=True, tags=True):
         else:
             kept.append(c)
     return kept, dropped
+
+
+GROUPINGS = ("subtitle", "plugin", "range", "id")
+
+
+def group_of(clip, how):
+    """(sort key, label) of the group a clip is listed under.
+
+    subtitle: the first letter of its subtitle (A-Z), "#" when it starts with
+    no letter, or "No subtitles". plugin: the plugin folder it is under.
+    range: plugin and the first 4 digits of the form id in its name (one group
+    per 65,536 ids, which tends to keep a quest or part of a mod together).
+    id: plugin and the whole form id: the _1, _2... parts of an NPC line.
+    """
+    if how == "subtitle":
+        letter = next((ch for ch in clip.text if ch.isalpha()), None)
+        if letter:
+            return (0, letter.upper()), letter.upper()
+        return ((1, ""), "#") if clip.text else ((2, ""), "No subtitles")
+    plugin = clip.info[0] if clip.info else None
+    if how == "plugin":
+        return ((0, plugin), plugin) if plugin else ((1, ""), "Unknown plugin")
+    if not clip.info:
+        return (1, "", 0), "No form id in the name"
+    form = clip.info[1]
+    where = f"{plugin} " if plugin else ""
+    if how == "range":
+        return (0, plugin or "", form >> 16), f"{where}{form >> 16:04X}xxxx"
+    return (0, plugin or "", form), f"{where}{form:08X}"
+
+
+def grouped(clips, how):
+    """[(label, [clips])] in group order; by subtitle the clips are A-Z too."""
+    groups = {}
+    for c in clips:
+        key, label = group_of(c, how)
+        groups.setdefault((key, label), []).append(c)
+    out = []
+    for (key, label), members in sorted(groups.items(), key=lambda kv: kv[0][0]):
+        if how == "subtitle":
+            members = sorted(members, key=lambda c: (c.text.lstrip("\"'*.( ").casefold(), c.key))
+        out.append((label, members))
+    return out
 
 
 def fill_texts(clips, data_dir=None, mapping=None, search=None, log=print):

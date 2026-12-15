@@ -14,16 +14,22 @@ pip unless the game's string tables have to be read out of a compressed BSA
 
 ## AppImage: one file, nothing to install
 
-`fuzconvert-x86_64.AppImage` holds its own Python (with tkinter), ffmpeg and
-lz4, so it runs on most x86_64 Linux systems as it is, distrobox or not.
-Download it from the [latest release](https://github.com/ShinaKoo/fuzconvert/releases/tag/latest)
-(rebuilt from `main` on every change), then:
+`fuzconvert-<version>-x86_64.AppImage` holds its own Python (with tkinter),
+ffmpeg and lz4, so it runs on most x86_64 Linux systems as it is, distrobox or
+not. Download it from the newest of the [releases](https://github.com/ShinaKoo/fuzconvert/releases),
+then (0.0.4 as an example):
 
 ```
-chmod +x fuzconvert-x86_64.AppImage
-./fuzconvert-x86_64.AppImage                # the window
-./fuzconvert-x86_64.AppImage --help         # the terminal tool, same options
+chmod +x fuzconvert-0.0.4-x86_64.AppImage
+./fuzconvert-0.0.4-x86_64.AppImage          # the window
+./fuzconvert-0.0.4-x86_64.AppImage --help   # the terminal tool, same options
 ```
+
+Every merge to `main` makes a release with the next version, adding 1 to the
+last number (0.0.3 → 0.0.4). A pull request with the label `minor` adds 1 to
+the middle number instead (0.0.4 → 0.1.0), and `major` to the first (0.4.2 →
+1.0.0). A tag such as `0.2.0` pushed by hand (or a release created with it)
+also gets its AppImage, and the merges after it count on from there.
 
 If it says FUSE is missing, run it with `--appimage-extract-and-run` added, or
 install `libfuse2` (`fuse2` on some systems). To build it yourself:
@@ -66,9 +72,23 @@ python3 fuzconvert.py
    name, which is what voicetrain wants. Red lines failed; brown
    ones are shorter than 1.5 s or longer than 12 s, which voicetrain leaves out.
 
-The drop-down on the right of the Scan row switches between *Dark Mode* (the
+The **Theme** drop-down on the right of the Scan row switches between *Dark Mode* (the
 default), *Light Mode* and *OLED Mode* (a pure black background with dimmer
 colours, for OLED screens).
+
+**Group by**, beside it, sorts the list into groups you can open and close
+(only the list changes, not the output):
+
+- *Subtitle A-Z*: by the first letter of the subtitle, A-Z within each group;
+  `#` for lines that start with no letter, and *No subtitles*
+- *Plugin*: by the plugin folder above each clip
+- *ID range*: by plugin and the first 4 digits of the form id in the name
+  (`3dnpc.esp 0008xxxx`), which tends to keep a quest or part of a mod together
+- *Full ID*: the `_1`, `_2`... parts of one NPC line together (a line with a
+  single clip, like every DBReV line, stays a plain row)
+
+Selecting a group header and pressing **Convert selected** converts every clip
+in it; Play and Edit subtitles work on single clips.
 
 voicetrain reads the words in either of two forms: `metadata.csv`, or a `.txt`
 with the same name beside each clip. Either one is enough. The **Save dialogue
@@ -103,6 +123,30 @@ python3 fuzconvert.py "Sound/DBReV/<pack>" --recursive --out ~/clips/<pack> --fl
     --texts "<path to the pack's>/dialogue_ref.txt"
 ```
 
+### Packed in a .bsa
+
+Many packs ship their voice files inside a `.bsa` archive (with a small `.esp`
+that only makes the game load it). Tick *Read .bsa files* beside *Read
+sub-folders* and pick the folder that holds the `.bsa` as the **.fuz folder**:
+the `.fuz` files inside each archive are listed along with any loose ones, and
+can be played, edited and converted the same way, with nothing extracted by
+hand. Skyrim SE/AE/VR archives and Oldrim ones are read.
+
+With the **Output folder** left empty, the clips of an archive go into a new
+folder named after it, beside it (`DBReV Elowen 1.1.5_3DNPC.bsa` →
+`DBReV Elowen 1.1.5_3DNPC/`). With an output folder, they go into a folder
+named after the archive inside it. In that folder, *Maintain sub-folder
+structure from .fuz folder* keeps the paths inside the archive; unticked,
+every clip lands in it named after its plugin and form id, with one
+`metadata.csv`: the form voicetrain wants.
+
+Terminal equivalent: add `--bsa` (and `--flat` for the one-folder form).
+
+```
+python3 fuzconvert.py "<folder with the .bsa>" --bsa --flat \
+    --texts "<path to the pack's>/dialogue_ref.txt"
+```
+
 The words are written as they are spoken: stage directions in `(...)`,
 `[...]` and `*...*` are left out.
 
@@ -117,6 +161,12 @@ conversion:
   does not, and a line that is only a stage direction (`*kiss Astrid*`)
 
 `--keep-all` turns off both.
+
+*Keep lip-sync (.lip)*, under them and off by default (`--lip` in a terminal),
+also saves the lip-sync part of each `.fuz` as a `.lip` with the same name
+beside its output: the game's own lip file. It matches the original recording
+only; new audio needs lip-sync made from it. Ticking it later and converting
+again adds the `.lip` files without converting the audio again.
 
 The status line says how many were excluded and why. Lines for which no words
 were found at all stay listed, so their words can be typed in.
@@ -184,7 +234,7 @@ the test that counts.
 |---|---|
 | `fuzconvert.py` | Entry point: the window, or the terminal tool with arguments |
 | `fuzgui.py` | The window (tkinter) |
-| `fuzcore.py` | Reading `.fuz`, converting, finding the words, `metadata.csv` |
+| `fuzcore.py` | Reading `.fuz` (loose or in a `.bsa`), converting, finding the words, `metadata.csv` |
 | `tests/` | Test material and checks |
 
 ## License

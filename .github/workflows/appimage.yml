@@ -3,12 +3,17 @@ name: AppImage
 on:
   push:
     branches: [main]
-    tags: ["v*"]
+    tags: ["[0-9]+.[0-9]+.[0-9]+"]   # a version tag pushed by hand (0.1.0) gets its AppImage too
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: write
+
+# releases one at a time, so two merges close together get two version numbers
+concurrency:
+  group: ${{ github.event_name == 'push' && 'release' || github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -46,15 +51,36 @@ jobs:
           path: dist/fuzconvert-x86_64.AppImage
           archive: false   # download the AppImage itself, not a zip
 
-      - name: Publish on the "latest" release (main) or the tag's release
+      - name: Publish a release (next version after a merge to main, or the pushed version tag)
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ "${GITHUB_REF_TYPE}" = tag ]; then tag="${GITHUB_REF_NAME}"; title="fuzconvert ${GITHUB_REF_NAME}"; flags=""
-          else tag=latest; title="fuzconvert (latest main)"; flags="--prerelease"
-            git tag -f latest && git push -f origin latest
+          # Versions are plain X.Y.Z tags (0.0.3), released as "fuzconvert X.Y.Z" pre-releases
+          # with fuzconvert-X.Y.Z-x86_64.AppImage. A merge to main counts on from the highest
+          # X.Y.Z tag: +1 to Z, or, when the merged PR has the label "minor", +1 to Y
+          # (0.0.4 -> 0.1.0), "major" +1 to X (0.4.2 -> 1.0.0). A tag pushed by hand is used as is.
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then
+            version="${GITHUB_REF_NAME}"
+          else
+            last="$(git ls-remote --tags --refs origin | sed -n 's#.*refs/tags/##p' \
+                    | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
+            IFS=. read -r x y z <<< "${last:-0.0.0}"
+            labels="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" \
+                      --jq '[.[].labels[].name] | join(" ")' 2>/dev/null || true)"
+            echo "last ${last:-none}; PR labels: ${labels:-none}"
+            case " $labels " in
+              *" major "*) version="$((x + 1)).0.0" ;;
+              *" minor "*) version="${x}.$((y + 1)).0" ;;
+              *)           version="${x}.${y}.$((z + 1))" ;;
+            esac
           fi
-          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" $flags --title "$title" \
-            --notes "Download fuzconvert-x86_64.AppImage, make it executable (chmod +x) and run it. Built from ${GITHUB_SHA::7}."
-          gh release upload "$tag" dist/fuzconvert-x86_64.AppImage --clobber
+          echo "version $version"
+          asset="dist/fuzconvert-${version}-x86_64.AppImage"
+          cp dist/fuzconvert-x86_64.AppImage "$asset"
+          if gh release view "$version" >/dev/null 2>&1; then
+            gh release upload "$version" "$asset" --clobber
+          else
+            gh release create "$version" "$asset" --target "$GITHUB_SHA" --prerelease \
+              --title "fuzconvert ${version}" --generate-notes
+          fi
