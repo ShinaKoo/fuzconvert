@@ -26,9 +26,10 @@ chmod +x fuzconvert-0.0.4-x86_64.AppImage
 ```
 
 Every merge to `main` makes a release with the next version, adding 1 to the
-last number (0.0.3 → 0.0.4). To move the first or second number, push a tag
-such as `0.1.0` (or create a release with that tag): its AppImage is built and
-added to it, and the merges after it count on from there.
+last number (0.0.3 → 0.0.4). A pull request with the label `minor` adds 1 to
+the middle number instead (0.0.4 → 0.1.0), and `major` to the first (0.4.2 →
+1.0.0). A tag such as `0.2.0` pushed by hand (or a release created with it)
+also gets its AppImage, and the merges after it count on from there.
 
 If it says FUSE is missing, run it with `--appimage-extract-and-run` added, or
 install `libfuse2` (`fuse2` on some systems). To build it yourself:

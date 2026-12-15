@@ -57,15 +57,23 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           # Versions are plain X.Y.Z tags (0.0.3), released as "fuzconvert X.Y.Z" pre-releases
-          # with fuzconvert-X.Y.Z-x86_64.AppImage. A merge to main takes the highest X.Y.Z tag
-          # and adds 1 to Z; push a tag such as 0.1.0 yourself to move X or Y.
+          # with fuzconvert-X.Y.Z-x86_64.AppImage. A merge to main counts on from the highest
+          # X.Y.Z tag: +1 to Z, or, when the merged PR has the label "minor", +1 to Y
+          # (0.0.4 -> 0.1.0), "major" +1 to X (0.4.2 -> 1.0.0). A tag pushed by hand is used as is.
           if [ "${GITHUB_REF_TYPE}" = tag ]; then
             version="${GITHUB_REF_NAME}"
           else
             last="$(git ls-remote --tags --refs origin | sed -n 's#.*refs/tags/##p' \
                     | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
-            last="${last:-0.0.0}"
-            version="${last%.*}.$(( ${last##*.} + 1 ))"
+            IFS=. read -r x y z <<< "${last:-0.0.0}"
+            labels="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" \
+                      --jq '[.[].labels[].name] | join(" ")' 2>/dev/null || true)"
+            echo "last ${last:-none}; PR labels: ${labels:-none}"
+            case " $labels " in
+              *" major "*) version="$((x + 1)).0.0" ;;
+              *" minor "*) version="${x}.$((y + 1)).0" ;;
+              *)           version="${x}.${y}.$((z + 1))" ;;
+            esac
           fi
           echo "version $version"
           asset="dist/fuzconvert-${version}-x86_64.AppImage"
