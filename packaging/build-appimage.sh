@@ -14,11 +14,26 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 cd "$WORK"
 
+gh_api() {  # GET a GitHub API path, retrying a few times
+    local i
+    for i in 1 2 3 4; do
+        curl -fsSL ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} "https://api.github.com/$1" && return
+        echo "   (GitHub API $1 failed, retry $i)" >&2; sleep $((i * 5))
+    done
+    return 1
+}
+
 asset() {   # asset <owner/repo> <release tag or "latest"> <name regex> -> download URL
-    local api="https://api.github.com/repos/$1/releases/latest"
-    [ "$2" = latest ] || api="https://api.github.com/repos/$1/releases/tags/$2"
-    curl -fsSL ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} "$api" |
+    local path="repos/$1/releases/latest"
+    [ "$2" = latest ] || path="repos/$1/releases/tags/$2"
+    gh_api "$path" |
         jq -er --arg re "$3" '[.assets[] | select(.name | test($re))] | sort_by(.name) | last | .browser_download_url'
+}
+
+recent_asset() {   # like asset, from the newest of the recent releases that has it
+    gh_api "repos/$1/releases?per_page=10" |
+        jq -er --arg re "$2" '[.[] | [.assets[] | select(.name | test($re))] | sort_by(.name) | last
+                              | select(. != null) | .browser_download_url][0]'
 }
 
 echo "== Python $PY with tkinter"
@@ -31,8 +46,11 @@ rm -f AppDir/*.desktop AppDir/*.png AppDir/*.svg AppDir/.DirIcon AppDir/AppRun
 rm -rf AppDir/usr/share/metainfo
 
 echo "== ffmpeg (newest BtbN release line, static GPL build)"
-url="$(asset BtbN/FFmpeg-Builds latest '^ffmpeg-n[0-9.]+-latest-linux64-gpl-[0-9.]+\.tar\.xz$' ||
-       asset BtbN/FFmpeg-Builds latest '^ffmpeg-master-latest-linux64-gpl\.tar\.xz$')"
+# BtbN rebuilds its "latest" release every day, and while it uploads the files
+# are missing; the dated releases before it have the same builds.
+re_ff='^ffmpeg-n[0-9.]+-([0-9]+-g[0-9a-f]+-|latest-)?linux64-gpl-[0-9.]+\.tar\.xz$'
+url="$(asset BtbN/FFmpeg-Builds latest "$re_ff" || recent_asset BtbN/FFmpeg-Builds "$re_ff")" ||
+    { echo "No static ffmpeg build found on BtbN/FFmpeg-Builds" >&2; exit 1; }
 echo "$url"
 curl -fsSL -o ffmpeg.tar.xz "$url"
 tar -xJf ffmpeg.tar.xz
