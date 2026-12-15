@@ -92,6 +92,7 @@ class App:
         self.root = root
         self.tool = fuzcore.tools()
         self.clips = []
+        self.scanned_folder = None
         self.events = queue.Queue()
         self.busy = False
         self.stop = threading.Event()
@@ -146,9 +147,10 @@ class App:
         self.out_button.grid(row=3, column=2, **pad)
         out_opts = ttk.Frame(top)
         out_opts.grid(row=3, column=3, sticky="w")
-        ttk.Checkbutton(out_opts, text="beside the .fuz files", variable=self.beside, command=self._sync_out).pack(side="left", **pad)
+        ttk.Checkbutton(out_opts, text="beside the .fuz files", variable=self.beside,
+                        command=lambda: (self._sync_out(), self._rescan_targets())).pack(side="left", **pad)
         self.flat_check = ttk.Checkbutton(out_opts, text="Maintain sub-folder structure from .fuz folder",
-                                          variable=self.keep_tree)
+                                          variable=self.keep_tree, command=self._rescan_targets)
         self.flat_check.pack(side="left", **pad)
 
         opts = ttk.Frame(root, padding=(6, 0))
@@ -400,6 +402,7 @@ class App:
                     for c, s in zip(done, pool.map(lambda c: fuzcore.duration(c.out, self.tool["ffprobe"]), done)):
                         c.seconds = s
             self.clips = clips
+            self.scanned_folder = folder
             self.events.put(("rows", None))
             with_text = sum(1 for c in clips if c.text)
             msg = f"{len(clips)} files listed, {with_text} with words."
@@ -431,6 +434,9 @@ class App:
                 return
         fmt, overwrite = self.fmt.get(), self.overwrite.get()
         to_meta, to_txt = self.to_meta.get(), self.to_txt.get()
+        # Output settings may have changed since the scan; use the ones shown now.
+        out = self._target_dir()
+        fuzcore.retarget(self.clips, self.scanned_folder, fmt, out, bool(out) and not self.keep_tree.get())
         self.progress.configure(maximum=len(chosen), value=0)
 
         def work():
