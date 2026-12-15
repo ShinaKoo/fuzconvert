@@ -175,8 +175,8 @@ class App:
         mid.pack(fill="both", expand=True)
         cols = ("file", "length", "text", "from", "status")
         self.tree = ttk.Treeview(mid, columns=cols, show="headings", selectmode="extended")
-        for c, w, label in (("file", 300, "File"), ("length", 60, "Seconds"), ("text", 470, "Words"),
-                            ("from", 90, "Words from"), ("status", 140, "Status")):
+        for c, w, label in (("file", 300, "File"), ("length", 70, "Seconds"), ("text", 450, "Subtitles"),
+                            ("from", 110, "Subtitles from"), ("status", 140, "Status")):
             self.tree.heading(c, text=label)
             self.tree.column(c, width=w, stretch=(c in ("text", "file")), anchor="e" if c == "length" else "w")
         sb = ttk.Scrollbar(mid, orient="vertical", command=self.tree.yview)
