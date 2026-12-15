@@ -1,0 +1,60 @@
+name: AppImage
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools for the build and the checks
+        run: sudo apt-get update -q && sudo apt-get install -y -q jq xvfb ffmpeg librsvg2-bin
+
+      - name: Tests (system Python)
+        run: python3 tests/test_fuzconvert.py
+
+      - name: Build the AppImage
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: packaging/build-appimage.sh dist
+
+      - name: Check the AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          python3 tests/make_sample.py /tmp/s
+          # convert with the AppImage's own Python and ffmpeg (exit 1: the sample's broken file)
+          dist/fuzconvert-x86_64.AppImage /tmp/s/Data/Sound/Voice --recursive \
+              --out /tmp/out --flat --data /tmp/s/Data || test $? -eq 1
+          test "$(ls /tmp/out/*.flac | wc -l)" -eq 4
+          grep -q "I used to be an adventurer like you" /tmp/out/metadata.csv
+          # the window opens and closes cleanly
+          XDG_CONFIG_HOME=/tmp/cfg timeout 15 xvfb-run -a sh -c \
+            'dist/fuzconvert-x86_64.AppImage & pid=$!; sleep 6; kill -0 $pid && kill $pid'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fuzconvert-x86_64.AppImage
+          path: dist/fuzconvert-x86_64.AppImage
+
+      - name: Publish on the "latest" release (main) or the tag's release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then tag="${GITHUB_REF_NAME}"; title="fuzconvert ${GITHUB_REF_NAME}"; flags=""
+          else tag=latest; title="fuzconvert (latest main)"; flags="--prerelease"
+            git tag -f latest && git push -f origin latest
+          fi
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" $flags --title "$title" \
+            --notes "Download fuzconvert-x86_64.AppImage, make it executable (chmod +x) and run it. Built from ${GITHUB_SHA::7}."
+          gh release upload "$tag" dist/fuzconvert-x86_64.AppImage --clobber
