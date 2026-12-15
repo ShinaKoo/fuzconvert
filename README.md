@@ -156,6 +156,12 @@ conversion:
 
 `--keep-all` turns off both.
 
+*Keep lip-sync (.lip)*, under them and off by default (`--lip` in a terminal),
+also saves the lip-sync part of each `.fuz` as a `.lip` with the same name
+beside its output: the game's own lip file. It matches the original recording
+only; new audio needs lip-sync made from it. Ticking it later and converting
+again adds the `.lip` files without converting the audio again.
+
 The status line says how many were excluded and why. Lines for which no words
 were found at all stay listed, so their words can be typed in.
 

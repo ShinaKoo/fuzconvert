@@ -6,7 +6,7 @@ With no arguments the window opens. From a terminal:
 
   fuzconvert.py <folder> [--wav] [--out DIR] [--flat] [--recursive] [--bsa] [--overwrite]
                 [--data GAME_DATA] [--texts LIST] [--jobs N]
-                [--keep-repeats] [--keep-tags] [--keep-all] [--txt]
+                [--keep-repeats] [--keep-tags] [--keep-all] [--txt] [--lip]
 
   <folder>      the .fuz files (Sound/Voice/<plugin>/<voice type>/ or a copy of it)
   --wav         16-bit WAV instead of FLAC
@@ -32,6 +32,8 @@ With no arguments the window opens. From a terminal:
   --keep-all    both of the above
   --txt         also write a .txt with the same name beside each output,
                 holding its words (voicetrain reads either form)
+  --lip         also save each clip's lip-sync as a .lip with the same name
+                beside its output (the game's own lip file)
 
 The words go into metadata.csv beside the outputs ("file name|text"), which is
 what voicetrain's prepare.py reads.
@@ -46,18 +48,25 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fuzcore  # noqa: E402
 
 
-def convert_all(clips, fmt, overwrite, jobs, tool, on_done=None, should_stop=lambda: False):
-    """Convert the clips on a thread pool; sets clip.status and clip.seconds."""
+def convert_all(clips, fmt, overwrite, jobs, tool, on_done=None, should_stop=lambda: False, lip=False):
+    """Convert the clips on a thread pool; sets clip.status and clip.seconds.
+    lip: also save each clip's lip-sync as a .lip beside its output."""
 
     def one(c):
         if should_stop():
             c.status = "stopped"
-        elif c.out.is_file() and not overwrite:
+        elif c.out.is_file() and not overwrite and (not lip or c.out.with_suffix(".lip").is_file()):
             c.status = "kept"
         else:
             try:
-                used = fuzcore.convert(fuzcore.source(c), c.out, fmt, tool)
-                c.status = "converted" if used == "ffmpeg" else "converted (vgmstream)"
+                src = fuzcore.source(c)
+                if c.out.is_file() and not overwrite:
+                    c.status = "kept"   # only the .lip is missing
+                else:
+                    used = fuzcore.convert(src, c.out, fmt, tool)
+                    c.status = "converted" if used == "ffmpeg" else "converted (vgmstream)"
+                if lip and not fuzcore.write_lip(src, c.out):
+                    c.status += ", no lip-sync in it"
             except (fuzcore.FuzError, OSError) as e:
                 c.status = f"failed: {e}"
         if c.out.is_file() and tool.get("ffprobe"):
@@ -84,6 +93,7 @@ def main(argv):
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--keep-all", action="store_true")
     ap.add_argument("--txt", action="store_true")
+    ap.add_argument("--lip", action="store_true")
     ap.add_argument("--keep-repeats", action="store_true")
     ap.add_argument("--keep-tags", action="store_true")
     a = ap.parse_args(argv)
@@ -114,7 +124,7 @@ def main(argv):
         if done[0] % 50 == 0 or done[0] == len(clips):
             print(f"  {done[0]}/{len(clips)}", flush=True)
 
-    convert_all(clips, fmt, a.overwrite, a.jobs, tool, progress)
+    convert_all(clips, fmt, a.overwrite, a.jobs, tool, progress, lip=a.lip)
     written = fuzcore.write_metadata(clips)
     if a.txt:
         print(f"wrote {fuzcore.write_txt_files(clips)} .txt files")

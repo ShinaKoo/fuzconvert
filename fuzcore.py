@@ -116,6 +116,20 @@ def convert(src, dst, fmt="flac", tool=None):
     return used
 
 
+def write_lip(src, dst):
+    """Save the lip-sync block of a .fuz (src: file or bytes) as dst with a .lip
+    suffix: the game's own lip file. Returns the path, or None when it has none."""
+    lip, _audio = split_fuz(src if isinstance(src, (bytes, bytearray)) else Path(src).read_bytes())
+    if not lip:
+        return None
+    out = Path(dst).with_suffix(".lip")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    part = out.with_name(out.name + ".part")
+    part.write_bytes(lip)
+    part.replace(out)
+    return out
+
+
 def decode_to_wav(src, dst, tool=None):
     """A WAV of a .fuz, for listening before converting."""
     convert(src, dst, "wav", tool)

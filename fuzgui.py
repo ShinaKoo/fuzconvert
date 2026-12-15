@@ -117,6 +117,7 @@ class App:
         self.fmt = tk.StringVar(value=cfg.get("fmt", "flac"))
         self.recursive = tk.BooleanVar(value=cfg.get("recursive", False))
         self.archives = tk.BooleanVar(value=cfg.get("bsa", False))
+        self.keep_lip = tk.BooleanVar(value=cfg.get("lip", False))
         self.group = cfg.get("group") if cfg.get("group") in GROUPS else "none"
         # ticked: the output folder gets the .fuz folder's subfolders; unticked: one folder, the subfolders in each name
         self.keep_tree = tk.BooleanVar(value=cfg.get("keep_tree", not cfg.get("flat", True)))
@@ -175,6 +176,7 @@ class App:
                         command=self._rescan_targets).pack(anchor="w")
         ttk.Checkbutton(checks, text="Exclude <tag> lines", variable=self.skip_tags,
                         command=self._rescan_targets).pack(anchor="w")
+        ttk.Checkbutton(checks, text="Keep lip-sync (.lip)", variable=self.keep_lip).pack(anchor="w")
         self.mode_box = ttk.Combobox(actions, state="readonly", width=12, values=list(MODES.values()))
         self.mode_box.set(MODES[self.mode])
         self.mode_box.bind("<<ComboboxSelected>>", self._pick_mode)
@@ -250,7 +252,7 @@ class App:
             CONFIG.write_text(json.dumps({
                 "folder": self.folder.get(), "out_dir": self.out_dir.get(),
                 "data_dir": self.data_dir.get(), "texts": self.texts.get(), "fmt": self.fmt.get(),
-                "recursive": self.recursive.get(), "bsa": self.archives.get(), "keep_tree": self.keep_tree.get(), "skip_repeats": self.skip_repeats.get(), "skip_tags": self.skip_tags.get(), "mode": self.mode, "group": self.group,
+                "recursive": self.recursive.get(), "bsa": self.archives.get(), "keep_tree": self.keep_tree.get(), "skip_repeats": self.skip_repeats.get(), "skip_tags": self.skip_tags.get(), "mode": self.mode, "group": self.group, "lip": self.keep_lip.get(),
                 "save_to": self.save_to.get()}, indent=1), encoding="utf-8")
         except OSError:
             pass
@@ -480,7 +482,7 @@ class App:
             if not chosen:
                 self.status.set("Select the lines (Ctrl or Shift + click) or groups to convert first, or use Convert all.")
                 return
-        fmt, overwrite = self.fmt.get(), self.overwrite.get()
+        fmt, overwrite, lip = self.fmt.get(), self.overwrite.get(), self.keep_lip.get()
         to_meta, to_txt = self.to_meta.get(), self.to_txt.get()
         # Output settings may have changed since the scan; use the ones shown now.
         out = self._target_dir()
@@ -490,7 +492,7 @@ class App:
         def work():
             self.events.put(("status", f"Converting {len(chosen)} files..."))
             convert_all(chosen, fmt, overwrite, os.cpu_count() or 4, self.tool,
-                        on_done=lambda c: self.events.put(("row", c)), should_stop=self.stop.is_set)
+                        on_done=lambda c: self.events.put(("row", c)), should_stop=self.stop.is_set, lip=lip)
             saved = self._write_words(self.clips, to_meta, to_txt)
             failed = sum(1 for c in chosen if c.status.startswith("failed"))
             odd = sum(1 for c in chosen if c.seconds and not (fuzcore.MIN_SECONDS <= c.seconds <= fuzcore.MAX_SECONDS))
@@ -500,6 +502,9 @@ class App:
                 parts.append(f"{failed} failed (in red)")
             if odd:
                 parts.append(f"{odd} outside {fuzcore.MIN_SECONDS:g}-{fuzcore.MAX_SECONDS:g} s, which voicetrain skips (brown)")
+            if lip:
+                no_lip = sum(1 for c in chosen if "no lip-sync" in c.status)
+                parts.append(f"lip-sync saved as .lip" + (f" ({no_lip} had none)" if no_lip else ""))
             if no_text:
                 parts.append(f"{no_text} without words, which voicetrain skips")
             if saved:

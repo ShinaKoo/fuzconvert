@@ -175,5 +175,21 @@ class FuzConvert(unittest.TestCase):
                          ["3dnpc.esp 0008xxxx", "skyrim.esm 000Axxxx", "No form id in the name"])
         self.assertIn(("skyrim.esm 000A1B2C", ["Q_T_000A1B2C_1.fuz", "Q_T_000A1B2C_2.fuz"]), names("id"))
 
+    def test_lip(self):
+        src = self.root / "s" / "Archives"
+        out = self.root / "lip"
+        r = self.run_tool(src, "--bsa", "--out", out, "--flat")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(list(out.rglob("*.lip")), [])   # off by default
+        # turned on later: the .lip files are added without converting again
+        r = self.run_tool(src, "--bsa", "--out", out, "--flat", "--lip")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        lips = sorted(out.rglob("*.lip"))
+        self.assertEqual(len(lips), len(list(out.rglob("*.flac"))))
+        name = "3dnpc-esp_dbrev_line_000884ad"
+        fuz = fuzcore.open_bsa(src / "DbRev Packed.bsa").read("sound\\dbrev\\dbrev test\\3dnpc.esp\\dbrev_line_000884ad.fuz")
+        self.assertEqual((out / "DbRev Packed" / f"{name}.lip").read_bytes(), fuzcore.split_fuz(fuz)[0])
+        self.assertNotIn("converted", r.stdout.split("done:")[-1].split("\n")[0])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
