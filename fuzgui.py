@@ -116,7 +116,7 @@ class App:
         # ticked: the output folder gets the .fuz folder's subfolders; unticked: one folder, the subfolders in each name
         self.keep_tree = tk.BooleanVar(value=cfg.get("keep_tree", not cfg.get("flat", True)))
         self.overwrite = tk.BooleanVar(value=False)
-        # where the words go: these are used by Save dialogue to, by Convert and by an edit
+        # where the words go: written while converting and when a line is edited
         # (older settings: the to_meta / to_txt ticks)
         save_to = cfg.get("save_to")
         if save_to not in SAVE_TO:
@@ -141,28 +141,15 @@ class App:
             ttk.Label(top, text=hint, style="Hint.TLabel").grid(row=r, column=3, sticky="w", **pad)
 
         row(0, ".fuz folder", self.folder, lambda: self._pick_dir(self.folder), "")
-        ttk.Checkbutton(top, text="Subfolders too", variable=self.recursive).grid(row=0, column=3, sticky="w", **pad)
-        row(1, "Game Data folder", self.data_dir, lambda: self._pick_dir(self.data_dir), "optional: reads the words from the plugins")
-        row(2, "Words list", self.texts, self._pick_texts, "optional: e.g. DBReV dialogue_ref.txt")
+        ttk.Checkbutton(top, text="Read sub-folders", variable=self.recursive).grid(row=0, column=3, sticky="w", **pad)
+        row(1, "Plugin folder", self.data_dir, lambda: self._pick_dir(self.data_dir), "optional: Skyrim's Data folder")
+        row(2, "Subtitles list", self.texts, self._pick_texts, "optional: e.g. DBReV dialogue_ref.txt")
         ttk.Label(top, text="Output folder").grid(row=3, column=0, sticky="w", **pad)
         ttk.Entry(top, textvariable=self.out_dir).grid(row=3, column=1, sticky="ew", **pad)
         ttk.Button(top, text="Browse...", command=self._pick_out).grid(row=3, column=2, **pad)
         ttk.Checkbutton(top, text="Maintain sub-folder structure from .fuz folder",
                         variable=self.keep_tree, command=self._rescan_targets).grid(row=3, column=3, sticky="w", **pad)
         ttk.Label(top, text="empty: beside the .fuz files", style="Hint.TLabel").grid(row=4, column=1, sticky="w", **pad)
-
-        opts = ttk.Frame(root, padding=(6, 0))
-        opts.pack(fill="x")
-        ttk.Label(opts, text="Format").pack(side="left", **pad)
-        self.fmt_box = ttk.Combobox(opts, state="readonly", width=12, values=list(FORMATS.values()))
-        self.fmt_box.set(FORMATS.get(self.fmt.get(), FORMATS["flac"]))
-        self.fmt_box.bind("<<ComboboxSelected>>", self._pick_format)
-        self.fmt_box.pack(side="left", **pad)
-        ttk.Checkbutton(opts, text="Overwrite existing converted files", variable=self.overwrite).pack(side="left", **pad)
-        ttk.Checkbutton(opts, text="Exclude repeated lines", variable=self.skip_repeats,
-                        command=self._rescan_targets).pack(side="left", **pad)
-        ttk.Checkbutton(opts, text="Exclude <tag> lines", variable=self.skip_tags,
-                        command=self._rescan_targets).pack(side="left", **pad)
 
         actions = ttk.Frame(root, padding=(6, 0))
         actions.pack(fill="x")
@@ -172,6 +159,13 @@ class App:
         self.convert_button.pack(side="left", **pad)
         self.convert_sel_button = ttk.Button(actions, text="Convert selected", command=lambda: self.convert(False))
         self.convert_sel_button.pack(side="left", **pad)
+        checks = ttk.Frame(actions)   # stacked, to keep the row short
+        checks.pack(side="left", padx=(12, 4))
+        ttk.Checkbutton(checks, text="Overwrite existing converted files", variable=self.overwrite).pack(anchor="w")
+        ttk.Checkbutton(checks, text="Exclude repeated lines", variable=self.skip_repeats,
+                        command=self._rescan_targets).pack(anchor="w")
+        ttk.Checkbutton(checks, text="Exclude <tag> lines", variable=self.skip_tags,
+                        command=self._rescan_targets).pack(anchor="w")
         self.mode_box = ttk.Combobox(actions, state="readonly", width=12, values=list(MODES.values()))
         self.mode_box.set(MODES[self.mode])
         self.mode_box.bind("<<ComboboxSelected>>", self._pick_mode)
@@ -181,8 +175,8 @@ class App:
         mid.pack(fill="both", expand=True)
         cols = ("file", "length", "text", "from", "status")
         self.tree = ttk.Treeview(mid, columns=cols, show="headings", selectmode="extended")
-        for c, w, label in (("file", 300, "File"), ("length", 60, "Seconds"), ("text", 470, "Words"),
-                            ("from", 90, "Words from"), ("status", 140, "Status")):
+        for c, w, label in (("file", 300, "File"), ("length", 70, "Seconds"), ("text", 450, "Subtitles"),
+                            ("from", 110, "Subtitles from"), ("status", 140, "Status")):
             self.tree.heading(c, text=label)
             self.tree.column(c, width=w, stretch=(c in ("text", "file")), anchor="e" if c == "length" else "w")
         sb = ttk.Scrollbar(mid, orient="vertical", command=self.tree.yview)
@@ -196,14 +190,24 @@ class App:
 
         bottom = ttk.Frame(root, padding=6)
         bottom.pack(fill="x")
-        ttk.Button(bottom, text="Play", command=self.play).pack(side="left", **pad)
-        ttk.Button(bottom, text="Stop", command=self.stop_playing).pack(side="left", **pad)
-        ttk.Button(bottom, text="Edit words (Enter)", command=self.edit_text).pack(side="left", **pad)
-        ttk.Button(bottom, text="Save dialogue to", command=self.save_words).pack(side="left", **pad)
-        self.save_box = ttk.Combobox(bottom, state="readonly", width=12, values=list(SAVE_TO.values()))
+        # anchored to the bottom so the buttons and the drop-down line up
+        ttk.Button(bottom, text="Play", command=self.play).pack(side="left", anchor="s", **pad)
+        ttk.Button(bottom, text="Stop", command=self.stop_playing).pack(side="left", anchor="s", **pad)
+        ttk.Button(bottom, text="Edit subtitles", command=self.edit_text).pack(side="left", anchor="s", **pad)
+        save = ttk.Frame(bottom)    # where the words go while converting
+        save.pack(side="left", anchor="s", **pad)
+        ttk.Label(save, text="Save dialogue to").pack(side="top", anchor="w")
+        self.save_box = ttk.Combobox(save, state="readonly", width=12, values=list(SAVE_TO.values()))
         self.save_box.set(SAVE_TO[self.save_to.get()])
         self.save_box.bind("<<ComboboxSelected>>", self._pick_save_to)
-        self.save_box.pack(side="left", **pad)
+        self.save_box.pack(side="top", anchor="w")
+        fmt = ttk.Frame(bottom)
+        fmt.pack(side="left", anchor="s", **pad)
+        ttk.Label(fmt, text="Format").pack(side="top", anchor="w")
+        self.fmt_box = ttk.Combobox(fmt, state="readonly", width=12, values=list(FORMATS.values()))
+        self.fmt_box.set(FORMATS.get(self.fmt.get(), FORMATS["flac"]))
+        self.fmt_box.bind("<<ComboboxSelected>>", self._pick_format)
+        self.fmt_box.pack(side="top", anchor="w")
         right = ttk.Frame(bottom)   # the progress bar, with Open output folder under it
         right.pack(side="right", anchor="n")
         self.progress = ttk.Progressbar(right, length=200, mode="determinate")
@@ -370,10 +374,10 @@ class App:
         skip_repeats, skip_tags = self.skip_repeats.get(), self.skip_tags.get()
         data, texts = self.data_dir.get().strip() or None, self.texts.get().strip() or None
         if data and not Path(data).is_dir():
-            messagebox.showwarning("FUZ converter", f"The game Data folder was not found:\n{data}")
+            messagebox.showwarning("FUZ converter", f"The plugin folder was not found:\n{data}")
             return
         if texts and not Path(texts).is_file():
-            messagebox.showwarning("FUZ converter", f"The words list was not found:\n{texts}")
+            messagebox.showwarning("FUZ converter", f"The subtitles list was not found:\n{texts}")
             return
 
         def work():
@@ -382,7 +386,7 @@ class App:
             if not clips:
                 self.clips = []
                 self.events.put(("rows", None))
-                return f"No .fuz files in {folder}" + ("" if recursive else " (tick Subfolders too?)")
+                return f"No .fuz files in {folder}" + ("" if recursive else " (tick Read sub-folders?)")
             self.events.put(("status", f"{len(clips)} files. Finding the words..."))
             dialogue = fuzcore.fill_texts(clips, data, texts, log=lambda m: self.events.put(("status", m)))
             found = len(clips)
@@ -407,7 +411,7 @@ class App:
             if dialogue and dialogue.failed:
                 msg += " Not read: " + "; ".join(f"{p} ({why})" for p, why in dialogue.failed.items() if p in fuzcore.VANILLA or why != "not in the Data folder")
             if with_text < len(clips) and not data and not texts:
-                msg += " Set the game Data folder or a words list to fill in the rest."
+                msg += " Set the plugin folder or a subtitles list to fill in the rest."
             return msg + " Double-click a line to hear it."
 
         self._start(work, "scan")
@@ -543,16 +547,6 @@ class App:
             if n:
                 done.append(f"{n} .txt files")
         return " and ".join(done)
-
-    def save_words(self):
-        if not (self.to_meta.get() or self.to_txt.get()):
-            self.status.set("Pick metadata.csv or .txt per clip beside Save dialogue to first.")
-            return
-        saved = self._write_words(self.clips, self.to_meta.get(), self.to_txt.get())
-        if saved:
-            self.status.set(f"Saved the words to {saved}.")
-        else:
-            self.status.set("Nothing to save yet: words are saved for converted clips that have words.")
 
     def open_output(self):
         target = self._target_dir() or self.folder.get()

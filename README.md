@@ -51,11 +51,11 @@ python3 fuzconvert.py
 ```
 
 1. **.fuz folder**: the voice files, for example an extracted
-   `Sound/Voice/Skyrim.esm/MaleNord`. Tick *Subfolders too* for a whole
+   `Sound/Voice/Skyrim.esm/MaleNord`. Tick *Read sub-folders* for a whole
    `Sound/Voice` tree.
-2. **Game Data folder** (optional): the words of each line are read from the
+2. **Plugin folder** (optional): the words of each line are read from the
    plugins there (see below).
-3. **Words list** (optional): your own list instead.
+3. **Subtitles list** (optional): your own list instead.
 4. **Scan** fills the list. Double-click (or Space) plays a line; Enter edits
    its words.
 5. **Convert all** converts every listed line; **Convert selected** only the
@@ -71,10 +71,11 @@ default), *Light Mode* and *OLED Mode* (a pure black background with dimmer
 colours, for OLED screens).
 
 voicetrain reads the words in either of two forms: `metadata.csv`, or a `.txt`
-with the same name beside each clip. Either one is enough. The drop-down
-next to **Save dialogue to** (*metadata.csv*, *.txt per clip* or *None*) picks
-which the window writes: when converting, when a line's words are edited, and
-when **Save dialogue to** is pressed (to write them again, for clips converted earlier). In a terminal,
+with the same name beside each clip. Either one is enough. The **Save dialogue
+to** drop-down (*metadata.csv*, *.txt per clip* or *None*) picks which the
+window writes, while converting and when a line's words are edited. Convert
+all also writes them for clips converted earlier, without converting those
+again (unless *Overwrite existing converted files* is ticked). In a terminal,
 `metadata.csv` is always written and `--txt` adds the `.txt` files.
 
 Settings are kept in `~/.config/fuzconvert.json`.
@@ -89,8 +90,8 @@ the plugin as a folder name above each file and the form id at the end of the
 file name.
 
 1. **.fuz folder**: the pack's folder, e.g. `Sound/DBReV/<pack>`, with
-   *Subfolders too* ticked.
-2. **Words list**: the pack's `dialogue_ref.txt`.
+   *Read sub-folders* ticked.
+2. **Subtitles list**: the pack's `dialogue_ref.txt`.
 3. **Output folder**: an empty folder, with *Maintain sub-folder structure
    from .fuz folder* unticked. Every clip lands there, named after its plugin and form id
    (`3dnpc-esp_dbrev_line_000884ad.flac`), with one `metadata.csv` for all.
@@ -136,11 +137,11 @@ For each file, the first of these that has them:
 
 1. a `.txt` file with the same name beside the `.fuz`
 2. a `metadata.csv` already beside the output (so edits are kept)
-3. the words list: one line per clip, `name|text` (or tab- or comma-separated),
+3. the subtitles list: one line per clip, `name|text` (or tab- or comma-separated),
    where `name` is the file name or the line's form id (`000A1B2C_1` or
    `000A1B2C`); or `plugin | form id | text` (DBReV's `dialogue_ref.txt`),
    matched to the plugin folder and form id of each file
-4. the game Data folder. A voice file is named
+4. the plugin folder (Skyrim's Data folder). A voice file is named
    `<quest>_<topic>_<form id>_<response>.fuz` and lives in
    `Sound/Voice/<plugin>/<voice type>/`; the dialogue response with that form id
    and number is looked up in that plugin (and, for the base game, in the
