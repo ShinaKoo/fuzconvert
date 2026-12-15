@@ -193,7 +193,7 @@ class App:
         # anchored to the bottom so the buttons and the drop-down line up
         ttk.Button(bottom, text="Play", command=self.play).pack(side="left", anchor="s", **pad)
         ttk.Button(bottom, text="Stop", command=self.stop_playing).pack(side="left", anchor="s", **pad)
-        ttk.Button(bottom, text="Edit sub-titles", command=self.edit_text).pack(side="left", anchor="s", **pad)
+        ttk.Button(bottom, text="Edit subtitles", command=self.edit_text).pack(side="left", anchor="s", **pad)
         save = ttk.Frame(bottom)    # where the words go while converting
         save.pack(side="left", anchor="s", **pad)
         ttk.Label(save, text="Save dialogue to").pack(side="top", anchor="w")
